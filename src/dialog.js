@@ -442,10 +442,34 @@ function mountDialogConsole() {
    *
    * @returns {number|null} tokens per second, or null if the app is not showing one.
    */
-  function appThroughput() {
+  /**
+   * 【兼容】DSH 0.2.1-rc.2 去掉了 `[data-composer-stats]` 这个属性。
+   * 老选择器先照常试；没有了就退回**按文案找**：单位 `tok/s` 在所有语言包里
+   * 都不翻译（见 message.tokensPerSecond 的模板），所以匹配单位是安全的。
+   * 找到的节点会缓存；节点被移除（换会话/重渲染）时再重扫，重扫最多 5 秒一次，
+   * 免得每 250ms 扫一遍整个 body。
+   */
+  let statsCache = null
+  let nextScanAt = 0
+  let lastWorking = false
+
+  function findStatsNode() {
     const host = document.querySelector(STATS_SELECTOR)
-    if (host === null) return null
-    const button = host.querySelector('button') ?? host
+    if (host !== null) return host
+    if (Date.now() < nextScanAt) return null
+    nextScanAt = Date.now() + 1000
+    for (const el of document.body.querySelectorAll('span,div,button')) {
+      if (el.children.length > 0) continue
+      if (el.closest('.c-tps') !== null) continue
+      if (/[\d.]+\s*tok\/s/.test(el.textContent ?? '')) return el.parentElement ?? el
+    }
+    return null
+  }
+
+  function appThroughput() {
+    if (statsCache === null || !statsCache.isConnected) statsCache = findStatsNode()
+    if (statsCache === null) return null
+    const button = statsCache.querySelector('button') ?? statsCache
     const label = button.getAttribute('aria-label') ?? button.textContent ?? ''
     const match = label.match(/([\d.]+)\s*tok\/s/)
     return match === null ? null : Number(match[1])
@@ -516,10 +540,32 @@ function mountDialogConsole() {
     state.textContent = working ? 'RUNNING' : 'READY'
   }
 
+  let idleProbe = 0
+
   function tickTps() {
     if (cancelled) return
+    // 后台不跑：动画已经由 CSS 暂停，这里再把轮询也停掉。
+    if (document.hidden) return
     const now = Date.now()
+    const marked = WORKING_MARKERS.some((selector) => document.querySelector(selector) !== null)
+    /* 【性能】空闲时不做全量文本测量。
+       `transcriptChars()` 读的是整段对话的 textContent —— 在几百步的长会话里
+       这是一次 O(n) 的文本拼接，原来每 250ms 跑一次、跑一整天。
+       没有运行标记、也不在保持窗口里时，读数本来就是 READY + 归零，
+       所以只每 4 拍（1 秒）探一次，用来兜住"应用没给标记但确实在出字"的情况。 */
+    if (!marked && now >= rateHoldUntil) {
+      idleProbe += 1
+      if (idleProbe % 4 !== 0) {
+        samples = []
+        growingStreak = 0
+        renderTps(0, false)
+        renderWorking(false)
+        return
+      }
+    }
     const total = transcriptChars()
+    // 空转了一段时间再开工：旧样本已经过期，重新起窗，免得算出个位数速率。
+    if (samples.length > 0 && now - samples[samples.length - 1].at > RATE_WINDOW_MS * 2) samples = []
     samples.push({ at: now, chars: total })
     while (samples.length > 1 && now - samples[0].at > RATE_WINDOW_MS) samples.shift()
 
@@ -559,6 +605,13 @@ function mountDialogConsole() {
     // bar under a header that said READY, which reads as a machine still working.
     // A rate gauge has to fall to rest when the rate is not being taken.
     const working = isWorking()
+    // 开工的那一刻强制重扫一次：状态行可能刚刚才出现，等下一次 1 秒轮询
+    // 会让表头空上半秒到一秒，看起来就是"没有读数"。
+    if (working && !lastWorking) {
+      statsCache = null
+      nextScanAt = 0
+    }
+    lastWorking = working
     const reported = appThroughput()
     if (!working) renderTps(0, false)
     else renderTps(reported === null ? measured : reported, reported === null)

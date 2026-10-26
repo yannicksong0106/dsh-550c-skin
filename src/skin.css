@@ -351,7 +351,11 @@ html[data-550c] .c-crt .c-roll {
   position: absolute;
   left: 0;
   right: 0;
+  top: 0;
   height: 28vh;
+  /* 【性能】原来动画 top（每帧布局 + 重绘整条 28vh 的渐变）。
+     改成 transform，交给合成层；will-change 让它只提升一次。 */
+  will-change: transform;
   background: linear-gradient(
     180deg,
     rgba(var(--c-glow-rgb), 0) 0%,
@@ -363,10 +367,10 @@ html[data-550c] .c-crt .c-roll {
 
 @keyframes c-roll {
   from {
-    top: -30vh;
+    transform: translateY(-30vh);
   }
   to {
-    top: 100vh;
+    transform: translateY(100vh);
   }
 }
 
@@ -533,7 +537,7 @@ html[data-550c] .c-cell[data-lit='1'] {
 @keyframes c-mark-shimmer {
   0%,
   100% {
-    opacity: 0.62;
+    opacity: 0.45;
   }
   50% {
     opacity: 1;
