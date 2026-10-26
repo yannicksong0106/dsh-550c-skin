@@ -59,6 +59,9 @@ const BUILTIN_PREFERENCES = ['light', 'dark', 'system']
 const DEFAULT_BUILTIN = 'dark'
 
 /** `<html>` attributes the stylesheet keys on. */
+/** 切到后台时挂上：CSS 里靠它暂停整棵树的动画。 */
+const IDLE_ATTR = 'data-550c-idle'
+
 const ATTR = {
   skin: 'data-550c',
   atmosphere: 'data-550c-scan',
@@ -405,6 +408,28 @@ let themeService = null
  * Idempotent per scheme: re-entering with the same id only republishes the
  * values, so a scheme switch is the only thing that remounts the furniture.
  */
+let idleGuard = null
+
+/** 后台暂停：窗口不可见时给 <html> 挂标记，CSS 负责暂停动画。 */
+function watchVisibility() {
+  if (idleGuard !== null) return
+  const sync = () => {
+    if (live === null) return
+    if (document.hidden) document.documentElement.setAttribute(IDLE_ATTR, '')
+    else document.documentElement.removeAttribute(IDLE_ATTR)
+  }
+  idleGuard = sync
+  document.addEventListener('visibilitychange', sync)
+  sync()
+}
+
+function unwatchVisibility() {
+  if (idleGuard === null) return
+  document.removeEventListener('visibilitychange', idleGuard)
+  idleGuard = null
+  document.documentElement.removeAttribute(IDLE_ATTR)
+}
+
 function activate(scheme) {
   if (live !== null && live.scheme.id === scheme.id) {
     debug('activate: refresh', scheme.id)

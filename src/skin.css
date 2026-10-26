@@ -507,8 +507,9 @@ html[data-550c] .c-mark {
   grid-template-columns: repeat(var(--cols), var(--cell));
   gap: 1px;
   flex: none;
-  /* A slow breathing glow on the whole mark, on top of the per-cell shimmer. */
-  animation: c-mark-breathe 5.2s ease-in-out infinite;
+  /* 【性能】这里原来挂着 c-mark-breathe（对容器做 filter 动画）。
+     filter 每帧都要重绘整块 95 格的点阵，实测占皮肤总 CPU 的三分之二。
+     呼吸感由每个格子的 c-mark-shimmer 提供，容器不再单独动画。 */
 }
 
 html[data-550c] .c-cell {
@@ -533,11 +534,9 @@ html[data-550c] .c-cell[data-lit='1'] {
   0%,
   100% {
     opacity: 0.62;
-    box-shadow: 0 0 3px rgba(var(--c-glow-rgb), 0.45);
   }
-  45% {
+  50% {
     opacity: 1;
-    box-shadow: 0 0 9px rgba(var(--c-glow-rgb), 0.95);
   }
 }
 
@@ -587,16 +586,6 @@ html[data-550c] .c-console-head[data-550c-working] .c-console-state {
    two rhythms at once would muddy the sweep. */
 html[data-550c] .c-console-head[data-550c-working] .c-mark {
   animation: none;
-}
-
-@keyframes c-mark-breathe {
-  0%,
-  100% {
-    filter: brightness(0.94);
-  }
-  50% {
-    filter: brightness(1.12);
-  }
 }
 
 /* ── the rate meter, in the header right after the mark ──────────────────── */
@@ -805,10 +794,10 @@ html[data-550c] .c-load-cell[data-lit='1'] {
 @keyframes c-load-flow {
   0%,
   100% {
-    filter: brightness(0.78);
+    opacity: 0.55;
   }
   45% {
-    filter: brightness(1.3);
+    opacity: 1;
   }
 }
 
@@ -1339,4 +1328,14 @@ html[data-550c] .c-grid::before {
   html[data-550c] .c-crt .c-flicker {
     display: none;
   }
+}
+
+/* ── 后台暂停 ───────────────────────────────────────────────────────────────
+   窗口被最小化 / 切到后台时，CSS 动画不会自己停：Chrome 仍按 vsync 推进这些
+   无限动画，实测后台也能吃掉 30% CPU。这里由客户端半边在 visibilitychange
+   时挂上 data-550c-idle，把整棵树的动画暂停在当前位置。 */
+html[data-550c][data-550c-idle] *,
+html[data-550c][data-550c-idle] *::before,
+html[data-550c][data-550c-idle] *::after {
+  animation-play-state: paused !important;
 }
