@@ -66,6 +66,7 @@ const ATTR = {
   skin: 'data-550c',
   // 亮/暗的分水岭：亮色主题要关掉辉光、压暗扫描线，并放开 dark 标记。
   tone: 'data-550c-tone',
+  eye: 'data-550c-eye',
   atmosphere: 'data-550c-scan',
   vignette: 'data-550c-vig',
   mono: 'data-550c-mono',
@@ -103,6 +104,7 @@ const DEFAULT_PREFS = {
   mark: 'on',
   // 【亮度】0 = 原样。四套配色的底色都在 #010101–#04060a，白天确实看不清层次。
   lightness: '0',
+  eye: 'off',
   builtin: DEFAULT_BUILTIN,
 }
 
@@ -135,7 +137,8 @@ const PREFS_SCHEMA = {
   panel: { allowed: PANEL_VALUES, fallback: DEFAULT_PREFS.panel },
   mono: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.mono },
   mark: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.mark },
-  lightness: { allowed: LIGHTNESS_LEVELS, fallback: DEFAULT_PREFS.lightness },
+  lightness: { allowed: null, fallback: DEFAULT_PREFS.lightness },
+  eye: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.eye },
   builtin: { allowed: BUILTIN_PREFERENCES, fallback: DEFAULT_PREFS.builtin },
 }
 
@@ -151,6 +154,14 @@ function normalizePrefs(raw, base) {
   const source = base ?? DEFAULT_PREFS
   const out = {}
   for (const name of Object.keys(PREFS_SCHEMA)) {
+    // 亮度是滑块，不是枚举：区间 -60…60，步长 5。枚举那套 indexOf 在这里不适用。
+    if (name === 'lightness') {
+      const n = Number(raw?.[name] ?? source[name])
+      out.lightness = Number.isFinite(n)
+        ? String(Math.min(60, Math.max(-60, Math.round(n / 5) * 5)))
+        : PREFS_SCHEMA.lightness.fallback
+      continue
+    }
     out[name] = pickEnum(raw?.[name], PREFS_SCHEMA[name].allowed, source[name] ?? PREFS_SCHEMA[name].fallback)
   }
   return out
@@ -326,6 +337,22 @@ function retractSkinTokens(scheme) {
   for (const name of ['--c-scan-strength', '--c-vig-strength']) root.style.removeProperty(name)
 }
 
+/** 护眼层：一个全屏暖色乘法层，挂一次就够，开关靠 <html> 上的属性。 */
+let eyeLayer = null
+function mountEye() {
+  if (eyeLayer !== null || document.body === null) return
+  const el = document.createElement('div')
+  el.className = 'c-eye'
+  el.setAttribute('aria-hidden', 'true')
+  document.body.appendChild(el)
+  eyeLayer = el
+}
+function unmountEye() {
+  if (eyeLayer === null) return
+  eyeLayer.remove()
+  eyeLayer = null
+}
+
 /** The effect switches, as attributes on <html>: presentation, not state. */
 function applyEffectAttributes() {
   const root = document.documentElement
@@ -334,6 +361,7 @@ function applyEffectAttributes() {
   root.setAttribute(ATTR.mono, prefs.mono)
   root.setAttribute(ATTR.mark, prefs.mark)
   root.setAttribute(ATTR.panel, prefs.panel)
+  root.setAttribute(ATTR.eye, prefs.eye)
 }
 
 function clearEffectAttributes() {
@@ -343,6 +371,7 @@ function clearEffectAttributes() {
   root.removeAttribute(ATTR.mono)
   root.removeAttribute(ATTR.mark)
   root.removeAttribute(ATTR.panel)
+  root.removeAttribute(ATTR.eye)
 }
 
 function ensureSkinStyle() {
@@ -464,6 +493,7 @@ function activate(scheme) {
   applyLadder(scheme)
   holdDarkMode(scheme)
 
+  mountEye()
   live = {
     scheme: scheme,
     stopCrt: mountCrt(),
@@ -598,6 +628,7 @@ function deactivate() {
   live = null
   // Our own nodes always go: they belong to this instance and to nobody else, so
   // removing them here is safe even when a newer instance is already live.
+  unmountEye()
   if (previous.stopCrt !== null) previous.stopCrt()
   if (previous.stopPanel !== null) previous.stopPanel()
   if (previous.stopMark !== null) previous.stopMark()
@@ -1292,15 +1323,8 @@ function VersionRow() {
  */
 function LightnessRow() {
   const [value, setValue] = React.useState(() => prefs.lightness)
-  // 换配色时这一行要跟着重算：纸白下滑块是禁用的，而配色是别的行改的，
-  // 不订阅 theme/change 的话，这里会一直停留在挂载那一刻的判断。
   const [, bump] = React.useState(0)
-  React.useEffect(() => ctx.on('theme/change', () => bump((n) => n + 1)), [])
-  const scheme = SCHEMES.find((entry) => entry.id === prefs.scheme) ?? null
-  const light = scheme !== null && scheme.tone === 'light'
 
-  // 滑块的每一次 input 都直接落盘 + 重写 token：亮度是纯派生值，重算一次
-  // 只有几十个字符串，比"松手才生效"的迟滞更值得。
   const commit = (next) => {
     prefs = { ...prefs, lightness: next }
     writePrefs(prefs)
@@ -1308,6 +1332,26 @@ function LightnessRow() {
     persist()
     republish()
   }
+
+  // 换配色时把档位夹进新配色的区间：纸白是 -60…0，深色是 0…60。
+  // 不夹的话，从琥珀(+40)切到纸白，滑块会显示在右端之外，读数也自相矛盾。
+  React.useEffect(
+    () =>
+      ctx.on('theme/change', () => {
+        bump((n) => n + 1)
+        const scheme = SCHEMES.find((entry) => entry.id === prefs.scheme) ?? null
+        const range = lightnessRange(scheme ?? { tone: 'dark' })
+        const n = Number(prefs.lightness) || 0
+        const clamped = Math.min(range.max, Math.max(range.min, n))
+        if (clamped !== n) commit(String(clamped))
+      }),
+    [],
+  )
+
+  const scheme = SCHEMES.find((entry) => entry.id === prefs.scheme) ?? null
+  const range = lightnessRange(scheme ?? { tone: 'dark' })
+  const shown = Math.min(range.max, Math.max(range.min, Number(value) || 0))
+  const light = (scheme?.tone ?? 'dark') === 'light'
 
   return React.createElement(
     'div',
@@ -1320,8 +1364,8 @@ function LightnessRow() {
         'div',
         { className: 'dsh550c-skin-row-desc' },
         light
-          ? '纸白主题本身已经是亮的，这一档只对深色配色生效。'
-          : '把深色配色整体抬亮：底色、面板、正文一起抬，色相不变。0 就是原样；白天或屏幕偏暗时往右拉。',
+          ? '纸白在强光或夜里觉得刺眼时，把滑块往左拉低；0 是原样。'
+          : '把深色配色整体抬亮：底色、面板、正文一起抬，色相不变。0 是原样，往右拉。',
       ),
     ),
     React.createElement(
@@ -1332,22 +1376,42 @@ function LightnessRow() {
         { className: 'dsh550c-skin-slider' },
         React.createElement('input', {
           type: 'range',
-          min: 0,
-          max: 60,
+          min: range.min,
+          max: range.max,
           step: 5,
-          value: Number(value) || 0,
-          disabled: light,
+          value: shown,
           'aria-label': '亮度',
           onChange: (event) => commit(String(Number(event.target.value))),
         }),
         React.createElement(
           'span',
           { className: 'dsh550c-skin-slider-value' },
-          Number(value) === 0 ? '原样' : '+' + value,
+          shown === 0 ? '原样' : (shown > 0 ? '+' : '') + shown,
         ),
       ),
     ),
   )
+}
+
+/** 护眼模式：整屏加一层暖色乘法层，压低蓝光。开关是全局的，和配色无关。 */
+function EyeRow() {
+  const [value, setValue] = React.useState(() => prefs.eye)
+  return React.createElement(SegmentRow, {
+    title: '护眼模式',
+    note: '在整块界面上叠一层很淡的暖色，压低蓝光；深色和纸白都能用，不影响配色本身。',
+    value,
+    options: [
+      { value: 'on', label: '开启' },
+      { value: 'off', label: '关闭' },
+    ],
+    onChoose: (next) => {
+      prefs = { ...prefs, eye: next }
+      writePrefs(prefs)
+      setValue(next)
+      persist()
+      republish()
+    },
+  })
 }
 
 /**
@@ -1376,6 +1440,9 @@ ctx.slots.inject('settings.550c.item', () =>
   )
   ctx.slots.inject('settings.550c.item', () =>
     ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-lightness', order: 25 }, LightnessRow),
+  )
+  ctx.slots.inject('settings.550c.item', () =>
+    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-eye', order: 28 }, EyeRow),
   )
   ctx.slots.inject('settings.550c.item', () =>
     ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-panel', order: 30 }, PanelRow),

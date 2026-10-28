@@ -1364,3 +1364,20 @@ html[data-550c][data-550c-tone='light'] .c-cell[data-lit='1'],
 html[data-550c][data-550c-tone='light'] .c-load-cell[data-lit='1'] {
   box-shadow: none;
 }
+
+/* ── 护眼模式 ──────────────────────────────────────────────────────────────
+   整屏一层很淡的暖色，用 multiply 而不是普通叠加：它压的是亮度，不是刷一层膜，
+   所以深色配色不会变灰、纸白也不会变成黄纸。 */
+.c-eye {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2147483000;
+  background: rgba(255, 176, 96, 0.13);
+  mix-blend-mode: multiply;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+html[data-550c][data-550c-eye='on'] .c-eye {
+  opacity: 1;
+}

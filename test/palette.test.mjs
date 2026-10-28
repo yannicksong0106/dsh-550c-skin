@@ -35,7 +35,8 @@ runInContext(
       skinTokensFor,
       withLightness,
       lightnessSteps,
-      LIGHTNESS_LEVELS,
+      lightnessRange,
+      LIGHTNESS_MAX,
     }
   `,
   context,
@@ -269,6 +270,9 @@ test('schemeOfTheme maps only this plugin ids', () => {
    抬完之后 token 表必须仍然完整（不能出现 NaN/undefined）。
    issue #1 提的就是这三个。 */
 
+/** 深色配色允许的档位（正半边）。 */
+const DARK_LEVELS = ['0', '10', '20', '30', '40', '50', '60']
+
 const hexChannels = (hex) => {
   const body = hex.replace('#', '')
   return [0, 2, 4].map((i) => parseInt(body.slice(i, i + 2), 16))
@@ -283,7 +287,7 @@ test('lightness 0 returns the scheme object untouched', () => {
 test('lightness raises every surface channel by exactly N', () => {
   for (const scheme of p.schemes) {
     if (scheme.tone === 'light') continue
-    for (const level of p.LIGHTNESS_LEVELS) {
+    for (const level of DARK_LEVELS) {
       const n = Number(level)
       const raised = p.withLightness(scheme, level)
       for (const key of ['bg', 'bgPanel', 'bgWin', 'sidebar']) {
@@ -302,7 +306,7 @@ test('lightness raises every surface channel by exactly N', () => {
 
 test('every lightness level still produces a complete token map', () => {
   for (const scheme of p.schemes) {
-    for (const level of p.LIGHTNESS_LEVELS) {
+    for (const level of DARK_LEVELS) {
       const tokens = p.tokensFor(p.withLightness(scheme, level))
       for (const [name, value] of Object.entries(tokens)) {
         assert.equal(typeof value, 'string', name + ' must be a string @' + level)
@@ -325,4 +329,16 @@ test('the paper scheme is the only light one', () => {
 test('light schemes ignore the lightness knob', () => {
   const paper = p.schemes.find((scheme) => scheme.id === 'paper')
   assert.equal(p.withLightness(paper, '40'), paper, 'paper must be identity at any lightness')
+})
+
+test('paper darkens on negative lightness and ignores positive', () => {
+  const paper = p.schemes.find((scheme) => scheme.id === 'paper')
+  // 正数：纸白不接（再抬就糊成白纸）
+  assert.equal(p.withLightness(paper, '40'), paper)
+  // 负数：整块压下去，表面和文字同一个增量，对比度不掉
+  const dark = p.withLightness(paper, '-40')
+  const before = hexChannels(paper.bg)
+  const after = hexChannels(dark.bg)
+  after.forEach((value, i) => assert.equal(value, Math.max(0, before[i] - 40), 'paper bg must drop by 40'))
+  assert.equal(hexChannels(paper.text)[0] > 0, true, 'text starts above zero so it can drop')
 })

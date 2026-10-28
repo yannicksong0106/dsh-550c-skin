@@ -80,10 +80,17 @@ function raise(hex, n) {
 }
 
 /**
- * 亮度档位。`0` 是原样（必须逐字节等于原配色），`40` 是"白天也能看清层次"
- * 的甜点；再往上就发灰，磷光味会掉。
+ * 亮度档位。`0` 是原样（必须逐字节等于原配色）。
+ *
+ * 双向：正数抬（深色配色在白天用），负数压（纸白在强光/夜里觉得刺眼时用）。
+ * 深色配色 0…60，亮色配色 -60…0 —— 方向由 `tone` 决定，见 `lightnessRange`。
  */
-const LIGHTNESS_LEVELS = ['0', '10', '20', '30', '40']
+const LIGHTNESS_MAX = 60
+
+/** 某套配色允许的亮度区间；滑块两端直接读这个。 */
+function lightnessRange(scheme) {
+  return scheme.tone === 'light' ? { min: -LIGHTNESS_MAX, max: 0 } : { min: 0, max: LIGHTNESS_MAX }
+}
 
 /**
  * 每一档抬多少。表面抬 N；正文本来就亮，抬 N-7 就够；最暗的那档最需要救，
@@ -91,6 +98,10 @@ const LIGHTNESS_LEVELS = ['0', '10', '20', '30', '40']
  */
 function lightnessSteps(level) {
   const n = Number(level) || 0
+  // 压暗是"整块曝光下调"：表面和文字抬/压同一个数，对比度才不会跟着掉。
+  if (n < 0) {
+    return { surfaces: n, text: n, textDim: n, textFaint: n, accent: Math.round(n * 0.5), accentDim: Math.round(n * 0.5) }
+  }
   return {
     surfaces: n,
     text: Math.max(0, n - 7),
@@ -109,8 +120,11 @@ function lightnessSteps(level) {
  */
 function withLightness(scheme, level) {
   const steps = lightnessSteps(level)
-  // 亮色主题不吃这一档：纸白再抬就糊成一片白，它需要的是"压暗"，不是"抬亮"。
-  if (steps.surfaces === 0 || scheme.tone === 'light') return scheme
+  // 亮色主题只走"压暗"这一半：纸白再抬就糊成一片白。
+  // 注意这里是把正数夹到 0，而不是整段跳过 —— 用户在纸白下把滑块拖到负数是
+  // 合法且必要的（强光环境看不了那么亮的纸）。
+  if (scheme.tone === 'light' && Number(level) > 0) return scheme
+  if (steps.surfaces === 0) return scheme
   return {
     ...scheme,
     bg: raise(scheme.bg, steps.surfaces),
