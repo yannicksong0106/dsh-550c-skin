@@ -68,6 +68,70 @@ function mix(a, b, amount) {
 }
 
 /**
+ * 加性抬升：每个通道直接加 n，超出 255 截断。
+ *
+ * 为什么不往白色 mix：mix 会把暗部一起拉向灰、色相会掉；加常数只抬曝光，
+ * 色相不动 —— 这正是"把屏幕调亮"和"把灯打开"的区别。
+ */
+function raise(hex, n) {
+  if (!n) return hex
+  const out = channels(hex).map((value) => Math.max(0, Math.min(255, value + n)))
+  return '#' + out.map((value) => value.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * 亮度档位。`0` 是原样（必须逐字节等于原配色），`40` 是"白天也能看清层次"
+ * 的甜点；再往上就发灰，磷光味会掉。
+ */
+const LIGHTNESS_LEVELS = ['0', '10', '20', '30', '40']
+
+/**
+ * 每一档抬多少。表面抬 N；正文本来就亮，抬 N-7 就够；最暗的那档最需要救，
+ * 抬 N+5；强调色只抬一点点，否则黄/青会被冲成土色。
+ */
+function lightnessSteps(level) {
+  const n = Number(level) || 0
+  return {
+    surfaces: n,
+    text: Math.max(0, n - 7),
+    textDim: Math.max(0, n - 1),
+    textFaint: Math.min(255, n + 5),
+    accent: Math.round(n * 0.1),
+    accentDim: Math.round(n * 0.2),
+  }
+}
+
+/**
+ * 按档位派生一个抬亮过的 scheme。
+ *
+ * 0 档直接返回原对象（引用相同），保证"默认档位零行为变化"——测试里也是这么钉的。
+ * 派生在 tokensFor() 之前完成，所以换配色和换档位走同一条路，不会互相覆盖。
+ */
+function withLightness(scheme, level) {
+  const steps = lightnessSteps(level)
+  if (steps.surfaces === 0) return scheme
+  return {
+    ...scheme,
+    bg: raise(scheme.bg, steps.surfaces),
+    bgPanel: raise(scheme.bgPanel, steps.surfaces),
+    bgWin: raise(scheme.bgWin, steps.surfaces),
+    sidebar: raise(scheme.sidebar, steps.surfaces),
+    text: raise(scheme.text, steps.text),
+    secondary: raise(scheme.secondary, steps.text),
+    textDim: raise(scheme.textDim, steps.textDim),
+    textFaint: raise(scheme.textFaint, steps.textFaint),
+    accent: raise(scheme.accent, steps.accent),
+    accentBright: raise(scheme.accentBright, steps.accent),
+    accentDim: raise(scheme.accentDim, steps.accentDim),
+    red: raise(scheme.red, steps.accent),
+    redBright: raise(scheme.redBright, steps.accent),
+    green: raise(scheme.green, steps.accent),
+    cyan: raise(scheme.cyan, steps.accent),
+    glitch: scheme.glitch.map((value) => raise(value, steps.accentDim)),
+  }
+}
+
+/**
  * One scheme = the animation's primitives. `caption`/`secondary` are the two
  * values the port does not have an equivalent for (see the note above).
  *

@@ -33,6 +33,9 @@ runInContext(
       schemeOfTheme,
       tokensFor,
       skinTokensFor,
+      withLightness,
+      lightnessSteps,
+      LIGHTNESS_LEVELS,
     }
   `,
   context,
@@ -259,4 +262,52 @@ test('schemeOfTheme maps only this plugin ids', () => {
   assert.equal(p.schemeOfTheme('dark'), null)
   assert.equal(p.schemeOfTheme('catppuccin-mocha'), null)
   assert.equal(p.schemeOfTheme(undefined), null)
+})
+
+/* ── 亮度档位 ─────────────────────────────────────────────────────────────
+   三个不变量：0 档必须零行为变化、抬升必须是**加性**的（色相不动）、
+   抬完之后 token 表必须仍然完整（不能出现 NaN/undefined）。
+   issue #1 提的就是这三个。 */
+
+const hexChannels = (hex) => {
+  const body = hex.replace('#', '')
+  return [0, 2, 4].map((i) => parseInt(body.slice(i, i + 2), 16))
+}
+
+test('lightness 0 returns the scheme object untouched', () => {
+  for (const scheme of p.schemes) {
+    assert.equal(p.withLightness(scheme, '0'), scheme, scheme.id + ' must be identity at 0')
+  }
+})
+
+test('lightness raises every surface channel by exactly N', () => {
+  for (const scheme of p.schemes) {
+    for (const level of p.LIGHTNESS_LEVELS) {
+      const n = Number(level)
+      const raised = p.withLightness(scheme, level)
+      for (const key of ['bg', 'bgPanel', 'bgWin', 'sidebar']) {
+        const before = hexChannels(scheme[key])
+        const after = hexChannels(raised[key])
+        after.forEach((value, i) => {
+          assert.equal(value, Math.min(255, before[i] + n), scheme.id + ' ' + key + ' @' + level)
+        })
+        // 加性抬升的判据：三个通道的增量完全相等（色相不动，只抬曝光）
+        const deltas = after.map((value, i) => Math.min(255, before[i] + n) - before[i])
+        assert.equal(new Set(deltas).size, 1, scheme.id + ' ' + key + ' @' + level + ' must stay hue-preserving')
+      }
+    }
+  }
+})
+
+test('every lightness level still produces a complete token map', () => {
+  for (const scheme of p.schemes) {
+    for (const level of p.LIGHTNESS_LEVELS) {
+      const tokens = p.tokensFor(p.withLightness(scheme, level))
+      for (const [name, value] of Object.entries(tokens)) {
+        assert.equal(typeof value, 'string', name + ' must be a string @' + level)
+        assert.ok(!/NaN|undefined/.test(value), name + ' is malformed @' + level + ': ' + value)
+        assert.ok(value.trim() !== '', name + ' is empty @' + level)
+      }
+    }
+  }
 })

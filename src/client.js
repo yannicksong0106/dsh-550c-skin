@@ -99,6 +99,8 @@ const DEFAULT_PREFS = {
   panel: 'full',
   mono: 'on',
   mark: 'on',
+  // 【亮度】0 = 原样。四套配色的底色都在 #010101–#04060a，白天确实看不清层次。
+  lightness: '0',
   builtin: DEFAULT_BUILTIN,
 }
 
@@ -131,6 +133,7 @@ const PREFS_SCHEMA = {
   panel: { allowed: PANEL_VALUES, fallback: DEFAULT_PREFS.panel },
   mono: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.mono },
   mark: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.mark },
+  lightness: { allowed: LIGHTNESS_LEVELS, fallback: DEFAULT_PREFS.lightness },
   builtin: { allowed: BUILTIN_PREFERENCES, fallback: DEFAULT_PREFS.builtin },
 }
 
@@ -304,7 +307,10 @@ function atmosphereOn(axis) {
 /** The design tokens this plugin writes on <html> for its own stylesheet. */
 function applySkinTokens(scheme) {
   const root = document.documentElement
-  for (const [name, value] of Object.entries(skinTokensFor(scheme))) root.style.setProperty(name, value)
+  // 【亮度】档位在这里落地：先在 tokensFor 之前派生一个抬亮过的 scheme，
+  // 所以换档和换配色走的是同一条路，两者不会互相覆盖。
+  const effective = withLightness(scheme, prefs.lightness)
+  for (const [name, value] of Object.entries(skinTokensFor(effective))) root.style.setProperty(name, value)
   // The CRT's two strength knobs live here rather than in the stylesheet so the
   // whole palette, atmosphere included, comes out of one scheme record.
   root.style.setProperty('--c-scan-strength', '0.5')
@@ -494,7 +500,7 @@ function activate(scheme) {
  * it, so nothing else can retract it.
  */
 function applyLadder(scheme) {
-  const declarations = Object.entries(tokensFor(scheme))
+  const declarations = Object.entries(tokensFor(withLightness(scheme, prefs.lightness)))
     .map(([name, value]) => name + ':' + value)
     .join(';')
   let style = document.getElementById(LADDER_STYLE_ID)
@@ -636,6 +642,10 @@ function syncSkin() {
 function republish() {
   if (live === null) return
   applyEffectAttributes()
+  // 亮度是"配色之上的一层"，改了必须把 token 和 ladder 一起重写：
+  // 只改其中一个，会让 <html> 的行内变量和 body 的阶梯表各说各话。
+  applySkinTokens(live.scheme)
+  applyLadder(live.scheme)
 
   const wantsMark = prefs.mark === 'on'
   if (live.stopMark !== null && !wantsMark) {
@@ -1258,6 +1268,29 @@ function VersionRow() {
 }
 
 /**
+ * 亮度行：把四套配色整体抬亮几档。
+ *
+ * 底色太黑不是审美问题而是可用性问题：白天或低亮度屏上，侧栏、卡片、输入框
+ * 的层次会糊成一片。抬的是加法不是乘法——色相不动，只抬曝光。
+ */
+function LightnessRow() {
+  const [value, setValue] = React.useState(() => prefs.lightness)
+  return React.createElement(SegmentRow, {
+    title: '亮度',
+    note: '把四套配色整体抬亮几档：底色、面板、正文一起抬，色相不变。白天或屏幕偏暗时用，「原样」就是当前配色本来的黑。',
+    value,
+    options: LIGHTNESS_LEVELS.map((level) => ({ value: level, label: level === '0' ? '原样' : '+' + level })),
+    onChoose: (next) => {
+      prefs = { ...prefs, lightness: next }
+      writePrefs(prefs)
+      setValue(next)
+      persist()
+      republish()
+    },
+  })
+}
+
+/**
  * The colour-scheme row. Amber is the original author's palette — the default,
  * and the only one that overrides nothing at all.
  */
@@ -1280,6 +1313,9 @@ ctx.slots.inject('settings.550c.item', () =>
 
   ctx.slots.inject('settings.550c.item', () =>
     ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-atmosphere', order: 20 }, AtmosphereRow),
+  )
+  ctx.slots.inject('settings.550c.item', () =>
+    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-lightness', order: 25 }, LightnessRow),
   )
   ctx.slots.inject('settings.550c.item', () =>
     ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-panel', order: 30 }, PanelRow),
