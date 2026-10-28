@@ -64,6 +64,8 @@ const IDLE_ATTR = 'data-550c-idle'
 
 const ATTR = {
   skin: 'data-550c',
+  // 亮/暗的分水岭：亮色主题要关掉辉光、压暗扫描线，并放开 dark 标记。
+  tone: 'data-550c-tone',
   atmosphere: 'data-550c-scan',
   vignette: 'data-550c-vig',
   mono: 'data-550c-mono',
@@ -313,8 +315,9 @@ function applySkinTokens(scheme) {
   for (const [name, value] of Object.entries(skinTokensFor(effective))) root.style.setProperty(name, value)
   // The CRT's two strength knobs live here rather than in the stylesheet so the
   // whole palette, atmosphere included, comes out of one scheme record.
-  root.style.setProperty('--c-scan-strength', '0.5')
-  root.style.setProperty('--c-vig-strength', '0.7')
+  const light = (scheme.tone ?? 'dark') === 'light'
+  root.style.setProperty('--c-scan-strength', light ? '0.14' : '0.5')
+  root.style.setProperty('--c-vig-strength', light ? '0.22' : '0.7')
 }
 
 function retractSkinTokens(scheme) {
@@ -443,7 +446,7 @@ function activate(scheme) {
     applyLadder(scheme)
     // Idempotent: re-asserts the marker and only installs the guard if it is
     // missing, so a refresh cannot leave dark mode unheld.
-    holdDarkMode()
+    holdDarkMode(scheme)
     return
   }
   debug('activate', scheme.id)
@@ -451,6 +454,7 @@ function activate(scheme) {
 
   const root = document.documentElement
   root.setAttribute(ATTR.skin, scheme.id)
+  root.setAttribute(ATTR.tone, scheme.tone ?? 'dark')
   // Claim the shared state. A stale teardown from an earlier module instance
   // checks this and leaves everything below alone.
   root.setAttribute(OWNER_ATTR, INSTANCE_ID)
@@ -458,7 +462,7 @@ function activate(scheme) {
   applyEffectAttributes()
   ensureSkinStyle()
   applyLadder(scheme)
-  holdDarkMode()
+  holdDarkMode(scheme)
 
   live = {
     scheme: scheme,
@@ -552,7 +556,13 @@ function setDarkMode(dark) {
  * on its own writes. It is released in `deactivate`, which is what lets a
  * light-preferring user get a light UI back when they switch the skin off.
  */
-function holdDarkMode() {
+function holdDarkMode(scheme) {
+  // 【亮色】纸白主题不成立在 dark 标记下：那会把 DSH 213 个变量的暗色值全部拉回来。
+  if ((scheme?.tone ?? 'dark') === 'light') {
+    releaseDarkMode()
+    setDarkMode(false)
+    return
+  }
   setDarkMode(true)
   if (darkGuard !== null) return
   const assert = () => {
@@ -605,6 +615,7 @@ function deactivate() {
   retractSkinTokens(previous.scheme)
   removeLadder()
   document.documentElement.removeAttribute(ATTR.skin)
+  document.documentElement.removeAttribute(ATTR.tone)
   document.documentElement.removeAttribute(OWNER_ATTR)
   // Hand the palette back to whatever the theme service is now resolving, which
   // is what the presenter would have written had this skin never existed. The
@@ -684,6 +695,10 @@ const ROW_CSS = `
    dsh-550c-boot 里有一条逐字相同的规则（SEG_ACTIVE_RULE），【改这里必须同步改那边】；
    两边的字面量由 boot 的 scripts/check-skin-contract.mjs 逐字比对。 */
 .dsh550c-skin-seg button.on{background:#111;color:#fff;font-weight:600}
+.dsh550c-skin-slider{display:flex;align-items:center;gap:10px}
+.dsh550c-skin-slider input[type=range]{width:190px;height:18px;margin:0;cursor:pointer;accent-color:var(--dsw-alias-brand-primary,#191919)}
+.dsh550c-skin-slider input[type=range]:disabled{cursor:not-allowed;opacity:.4}
+.dsh550c-skin-slider-value{min-width:3.4em;text-align:right;font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary,#666)}
 `
 
 function ensureRowStyle() {
@@ -909,7 +924,9 @@ function apply(ctx) {
       const disposers = SCHEMES.map((scheme) =>
         theme.register({
           id: themeId(scheme),
-          colorScheme: 'dark',
+          // 亮色主题必须注册成 colorScheme: 'light'，否则 DSH 的暗色变量表会把
+          // 我们没声明的那些 token 全部按暗色填进来。
+          colorScheme: (scheme.tone ?? 'dark') === 'light' ? 'light' : 'dark',
           tokens: tokensFor(scheme),
         }),
       )
@@ -1275,19 +1292,62 @@ function VersionRow() {
  */
 function LightnessRow() {
   const [value, setValue] = React.useState(() => prefs.lightness)
-  return React.createElement(SegmentRow, {
-    title: '亮度',
-    note: '把四套配色整体抬亮几档：底色、面板、正文一起抬，色相不变。白天或屏幕偏暗时用，「原样」就是当前配色本来的黑。',
-    value,
-    options: LIGHTNESS_LEVELS.map((level) => ({ value: level, label: level === '0' ? '原样' : '+' + level })),
-    onChoose: (next) => {
-      prefs = { ...prefs, lightness: next }
-      writePrefs(prefs)
-      setValue(next)
-      persist()
-      republish()
-    },
-  })
+  // 换配色时这一行要跟着重算：纸白下滑块是禁用的，而配色是别的行改的，
+  // 不订阅 theme/change 的话，这里会一直停留在挂载那一刻的判断。
+  const [, bump] = React.useState(0)
+  React.useEffect(() => ctx.on('theme/change', () => bump((n) => n + 1)), [])
+  const scheme = SCHEMES.find((entry) => entry.id === prefs.scheme) ?? null
+  const light = scheme !== null && scheme.tone === 'light'
+
+  // 滑块的每一次 input 都直接落盘 + 重写 token：亮度是纯派生值，重算一次
+  // 只有几十个字符串，比"松手才生效"的迟滞更值得。
+  const commit = (next) => {
+    prefs = { ...prefs, lightness: next }
+    writePrefs(prefs)
+    setValue(next)
+    persist()
+    republish()
+  }
+
+  return React.createElement(
+    'div',
+    { className: 'dsh550c-skin-row' },
+    React.createElement(
+      'div',
+      { className: 'dsh550c-skin-row-text' },
+      React.createElement('div', { className: 'dsh550c-skin-row-title' }, '亮度'),
+      React.createElement(
+        'div',
+        { className: 'dsh550c-skin-row-desc' },
+        light
+          ? '纸白主题本身已经是亮的，这一档只对深色配色生效。'
+          : '把深色配色整体抬亮：底色、面板、正文一起抬，色相不变。0 就是原样；白天或屏幕偏暗时往右拉。',
+      ),
+    ),
+    React.createElement(
+      'div',
+      { className: 'dsh550c-skin-row-ctrl' },
+      React.createElement(
+        'div',
+        { className: 'dsh550c-skin-slider' },
+        React.createElement('input', {
+          type: 'range',
+          min: 0,
+          max: 60,
+          step: 5,
+          value: Number(value) || 0,
+          disabled: light,
+          'aria-label': '亮度',
+          onChange: (event) => commit(String(Number(event.target.value))),
+        }),
+        React.createElement(
+          'span',
+          { className: 'dsh550c-skin-slider-value' },
+          Number(value) === 0 ? '原样' : '+' + value,
+        ),
+      ),
+    ),
+  )
 }
 
 /**

@@ -64,8 +64,8 @@ const REQUIRED = [
   '--shiki-token-string',
 ]
 
-test('four schemes, unique ids, unique theme ids', () => {
-  assert.equal(p.schemes.length, 4)
+test('five schemes, unique ids, unique theme ids', () => {
+  assert.equal(p.schemes.length, 5)
   const ids = p.schemes.map((scheme) => scheme.id)
   assert.equal(new Set(ids).size, ids.length, 'scheme ids must be unique')
   const themeIds = p.schemes.map((scheme) => p.themeId(scheme))
@@ -122,7 +122,7 @@ test('every scheme reaches the shell surfaces and ink', () => {
   }
 })
 
-test('the four schemes are actually different palettes', () => {
+test('the five schemes are actually different palettes', () => {
   const seen = new Map()
   for (const scheme of p.schemes) {
     const ladder = p.tokensFor(scheme)
@@ -249,7 +249,7 @@ test('the two halves agree on every preference field', () => {
   assert.ok(clientFields.length >= 6, `expected the client schema to list its fields, saw ${clientFields.length}`)
 
   // The host declares each field as `state.<name> = pick(input.<name>, ...)`.
-  const hostFields = [...host.matchAll(/state\.(\w+) = pick\(input\.\1/g)].map((match) => match[1])
+  const hostFields = [...host.matchAll(/state\.(\w+) = [^\n]*input\.\1/g)].map((match) => match[1])
 
   const missingOnHost = clientFields.filter((name) => !hostFields.includes(name))
   const missingOnClient = hostFields.filter((name) => !clientFields.includes(name))
@@ -282,6 +282,7 @@ test('lightness 0 returns the scheme object untouched', () => {
 
 test('lightness raises every surface channel by exactly N', () => {
   for (const scheme of p.schemes) {
+    if (scheme.tone === 'light') continue
     for (const level of p.LIGHTNESS_LEVELS) {
       const n = Number(level)
       const raised = p.withLightness(scheme, level)
@@ -310,4 +311,18 @@ test('every lightness level still produces a complete token map', () => {
       }
     }
   }
+})
+
+/* 亮色主题：tone 必须显式声明，且不吃亮度档位（纸白再抬就糊了）。 */
+test('the paper scheme is the only light one', () => {
+  const light = p.schemes.filter((scheme) => scheme.tone === 'light')
+  assert.equal(light.map((scheme) => scheme.id).join(','), 'paper')
+  for (const scheme of p.schemes) {
+    if (scheme.id !== 'paper') assert.equal(scheme.tone ?? 'dark', 'dark', scheme.id + ' must declare tone dark')
+  }
+})
+
+test('light schemes ignore the lightness knob', () => {
+  const paper = p.schemes.find((scheme) => scheme.id === 'paper')
+  assert.equal(p.withLightness(paper, '40'), paper, 'paper must be identity at any lightness')
 })

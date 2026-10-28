@@ -1343,3 +1343,24 @@ html[data-550c][data-550c-idle] *::before,
 html[data-550c][data-550c-idle] *::after {
   animation-play-state: paused !important;
 }
+
+/* ── 亮色主题（纸白）───────────────────────────────────────────────────────
+   磷光在亮底上不成立：辉光在 token 层已经是 none，这里再把扫描线、闪烁、
+   光斑压到"几乎只是纹理"的程度，并把点阵/读数的发光阴影去掉 —— 否则纸白底
+   上会糊成一片脏。 */
+html[data-550c][data-550c-tone='light'] .c-crt .c-scan {
+  opacity: 0.16;
+}
+html[data-550c][data-550c-tone='light'] .c-crt .c-flicker {
+  display: none;
+}
+html[data-550c][data-550c-tone='light'] .c-crt .c-roll {
+  opacity: 0.3;
+}
+html[data-550c][data-550c-tone='light'] .c-crt .c-vig {
+  opacity: 0.24;
+}
+html[data-550c][data-550c-tone='light'] .c-cell[data-lit='1'],
+html[data-550c][data-550c-tone='light'] .c-load-cell[data-lit='1'] {
+  box-shadow: none;
+}

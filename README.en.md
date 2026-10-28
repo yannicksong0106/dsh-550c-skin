@@ -18,6 +18,8 @@ Four phosphor schemes, a scan line, a vignette, monospace type and readout rails
 
 ![The main screen in cyan](docs/preview-cyan.png)
 
+![Paper (light theme)](docs/preview-paper.png)
+
 ---
 
 ## Features
@@ -30,6 +32,7 @@ Four phosphor schemes, a scan line, a vignette, monospace type and readout rails
 | **Green** | The classic monochrome monitor. |
 | **Cyan** | Cooler, closer to a modern console. |
 | **White** | Clean and restrained - good in daylight. |
+| **Paper** | Light theme: warm paper background, ink-black type |
 
 There is also **off**, which puts DSH's own look back.
 

@@ -109,7 +109,8 @@ function lightnessSteps(level) {
  */
 function withLightness(scheme, level) {
   const steps = lightnessSteps(level)
-  if (steps.surfaces === 0) return scheme
+  // 亮色主题不吃这一档：纸白再抬就糊成一片白，它需要的是"压暗"，不是"抬亮"。
+  if (steps.surfaces === 0 || scheme.tone === 'light') return scheme
   return {
     ...scheme,
     bg: raise(scheme.bg, steps.surfaces),
@@ -146,6 +147,7 @@ const SCHEMES = [
   {
     id: 'white',
     label: '白',
+    tone: 'dark',
     // P4 white/grey phosphor: the port's `data-scheme="white"` block.
     //
     // FIRST in this list, and therefore the default: the schemes are ordered the
@@ -176,6 +178,7 @@ const SCHEMES = [
   {
     id: 'amber',
     label: '琥珀',
+    tone: 'dark',
     // COOL BASE, AMBER ACCENT.
     //
     // This was all-amber — warm sand text on warm near-black — and it read muddy
@@ -213,6 +216,7 @@ const SCHEMES = [
   {
     id: 'green',
     label: '绿',
+    tone: 'dark',
     // P1 green phosphor, lifted from the port's own `data-scheme="green"` block.
     accent: '#4ad46a',
     accentBright: '#a6ffbb',
@@ -236,6 +240,7 @@ const SCHEMES = [
   {
     id: 'cyan',
     label: '青',
+    tone: 'dark',
     // Cold cyan phosphor: the port's `data-scheme="cyan"` block.
     accent: '#3fc8dc',
     accentBright: '#a6f0ff',
@@ -253,6 +258,30 @@ const SCHEMES = [
     green: '#7ff0d0',
     cyan: '#a6f0ff',
     glitch: ['#a6f0ff', '#3fc8dc', '#7ff0d0'],
+  },
+  {
+    id: 'paper',
+    label: '纸白',
+    // 【亮色】磷光在纸上是不成立的，所以这套不是"另一种磷光"，而是同一台机器的
+    // 白天模式：纸白底、墨色字、琥珀色强调。CRT 的三层（扫描线/暗角/辉光）在
+    // 亮色下会变成脏和糊，所以 tone: 'light' 会关掉辉光、把扫描线与暗角压到很淡。
+    tone: 'light',
+    accent: '#a8621a',
+    accentBright: '#c87c2a',
+    accentDim: '#7a4a14',
+    bg: '#f3efe6',
+    bgPanel: '#e9e4d9',
+    bgWin: '#fbf8f1',
+    sidebar: '#eeeae0',
+    text: '#1c1b19',
+    secondary: '#3f3d38',
+    textDim: '#5c594f',
+    textFaint: '#8a8578',
+    red: '#b3261e',
+    redBright: '#d1443a',
+    green: '#1f6b3a',
+    cyan: '#17605e',
+    glitch: ['#1c1b19', '#6e6a5e', '#b9b2a2'],
   },
 ]
 
@@ -531,7 +560,9 @@ function tokensFor(scheme) {
  */
 function skinTokensFor(scheme) {
   const { accent, accentBright, accentDim, bg, bgPanel, bgWin, sidebar, text, textDim, textFaint, red, green, cyan, glitch } = scheme
-  const glow = rgbTriple(accent)
+  const light = scheme.tone === 'light'
+  // 亮色下不再"发光"：辉光改成无，暗角与扫描线由客户端按 tone 调低。
+  const glow = light ? '30,26,20' : rgbTriple(accent)
   /** The signal-tear triple; falls back to the accent's own family. */
   const tear = Array.isArray(glitch) && glitch.length === 3 ? glitch : [accentBright, accent, textDim]
   return {
@@ -560,9 +591,9 @@ function skinTokensFor(scheme) {
     // animation's rules and glows rather than lookalikes.
     '--c-rule': '1px solid ' + alpha(accent, 0.24),
     '--c-rule-strong': '1px solid ' + alpha(accent, 0.42),
-    '--c-glow-text': '0 0 6px rgba(' + glow + ',.35)',
-    '--c-glow-strong': '0 0 14px rgba(' + glow + ',.55)',
-    '--c-glow-soft': '0 0 24px rgba(' + glow + ',.18)',
+    '--c-glow-text': light ? 'none' : '0 0 6px rgba(' + glow + ',.35)',
+    '--c-glow-strong': light ? 'none' : '0 0 14px rgba(' + glow + ',.55)',
+    '--c-glow-soft': light ? 'none' : '0 0 24px rgba(' + glow + ',.18)',
     '--c-mono': '"Cascadia Mono",Consolas,"NSimSun","新宋体","Microsoft YaHei UI",monospace',
   }
 }
