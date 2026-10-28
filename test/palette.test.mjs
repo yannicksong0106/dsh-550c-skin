@@ -33,8 +33,7 @@ runInContext(
       schemeOfTheme,
       tokensFor,
       skinTokensFor,
-      withLightness,
-      lightnessSteps,
+      lightnessOverlay,
       lightnessRange,
       LIGHTNESS_MAX,
     }
@@ -278,44 +277,8 @@ const hexChannels = (hex) => {
   return [0, 2, 4].map((i) => parseInt(body.slice(i, i + 2), 16))
 }
 
-test('lightness 0 returns the scheme object untouched', () => {
-  for (const scheme of p.schemes) {
-    assert.equal(p.withLightness(scheme, '0'), scheme, scheme.id + ' must be identity at 0')
-  }
-})
 
-test('lightness raises every surface channel by exactly N', () => {
-  for (const scheme of p.schemes) {
-    if (scheme.tone === 'light') continue
-    for (const level of DARK_LEVELS) {
-      const n = Number(level)
-      const raised = p.withLightness(scheme, level)
-      for (const key of ['bg', 'bgPanel', 'bgWin', 'sidebar']) {
-        const before = hexChannels(scheme[key])
-        const after = hexChannels(raised[key])
-        after.forEach((value, i) => {
-          assert.equal(value, Math.min(255, before[i] + n), scheme.id + ' ' + key + ' @' + level)
-        })
-        // 加性抬升的判据：三个通道的增量完全相等（色相不动，只抬曝光）
-        const deltas = after.map((value, i) => Math.min(255, before[i] + n) - before[i])
-        assert.equal(new Set(deltas).size, 1, scheme.id + ' ' + key + ' @' + level + ' must stay hue-preserving')
-      }
-    }
-  }
-})
 
-test('every lightness level still produces a complete token map', () => {
-  for (const scheme of p.schemes) {
-    for (const level of DARK_LEVELS) {
-      const tokens = p.tokensFor(p.withLightness(scheme, level))
-      for (const [name, value] of Object.entries(tokens)) {
-        assert.equal(typeof value, 'string', name + ' must be a string @' + level)
-        assert.ok(!/NaN|undefined/.test(value), name + ' is malformed @' + level + ': ' + value)
-        assert.ok(value.trim() !== '', name + ' is empty @' + level)
-      }
-    }
-  }
-})
 
 /* 亮色主题：tone 必须显式声明，且不吃亮度档位（纸白再抬就糊了）。 */
 test('the paper scheme is the only light one', () => {
@@ -326,19 +289,30 @@ test('the paper scheme is the only light one', () => {
   }
 })
 
-test('light schemes ignore the lightness knob', () => {
-  const paper = p.schemes.find((scheme) => scheme.id === 'paper')
-  assert.equal(p.withLightness(paper, '40'), paper, 'paper must be identity at any lightness')
+/* ── 亮度：全局曝光层 ─────────────────────────────────────────────────────
+   滑块不再改 token，而是给出一个盖住整屏的滤镜层参数：
+   screen + 白 = 加法提亮（黑也抬得起来），multiply + 黑 = 压暗。 */
+
+test('lightness 0 is a no-op layer', () => {
+  for (const tone of ['dark', 'light']) {
+    assert.equal(p.lightnessOverlay('0', tone).alpha, 0, tone + ' @0 must be transparent')
+  }
 })
 
-test('paper darkens on negative lightness and ignores positive', () => {
-  const paper = p.schemes.find((scheme) => scheme.id === 'paper')
-  // 正数：纸白不接（再抬就糊成白纸）
-  assert.equal(p.withLightness(paper, '40'), paper)
-  // 负数：整块压下去，表面和文字同一个增量，对比度不掉
-  const dark = p.withLightness(paper, '-40')
-  const before = hexChannels(paper.bg)
-  const after = hexChannels(dark.bg)
-  after.forEach((value, i) => assert.equal(value, Math.max(0, before[i] - 40), 'paper bg must drop by 40'))
-  assert.equal(hexChannels(paper.text)[0] > 0, true, 'text starts above zero so it can drop')
+test('dark themes brighten with screen, light themes darken with multiply', () => {
+  const up = p.lightnessOverlay('40', 'dark')
+  assert.equal(up.blend, 'screen')
+  assert.equal(up.color, '#ffffff')
+  assert.equal(up.alpha, Math.round((40 / 255) * 1000) / 1000)
+
+  const down = p.lightnessOverlay('-40', 'light')
+  assert.equal(down.blend, 'multiply')
+  assert.equal(down.color, '#000000')
+  assert.equal(down.alpha, Math.round((40 / 255) * 1000) / 1000)
+})
+
+test('a light theme never brightens, even if a positive value sneaks in', () => {
+  const overlay = p.lightnessOverlay('40', 'light')
+  assert.equal(overlay.blend, 'multiply', 'positive lightness on paper must not wash it out')
+  assert.equal(overlay.alpha, 0, 'paper clamps the positive half to 0')
 })

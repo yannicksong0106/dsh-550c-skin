@@ -68,22 +68,17 @@ function mix(a, b, amount) {
 }
 
 /**
- * 加性抬升：每个通道直接加 n，超出 255 截断。
+ * 亮度：一个**全局曝光层**的参数。
  *
- * 为什么不往白色 mix：mix 会把暗部一起拉向灰、色相会掉；加常数只抬曝光，
- * 色相不动 —— 这正是"把屏幕调亮"和"把灯打开"的区别。
- */
-function raise(hex, n) {
-  if (!n) return hex
-  const out = channels(hex).map((value) => Math.max(0, Math.min(255, value + n)))
-  return '#' + out.map((value) => value.toString(16).padStart(2, '0')).join('')
-}
-
-/**
- * 亮度档位。`0` 是原样（必须逐字节等于原配色）。
+ * 为什么不是逐通道改 token：token 只覆盖 DSH 自己的颜色变量，图片、代码高亮、
+ * 边框、阴影、我们自己的 CRT 层都改不到 —— 调了半天"整体"其实没动。
+ * 所以这里返回一层盖住整个界面的滤镜层：
  *
- * 双向：正数抬（深色配色在白天用），负数压（纸白在强光/夜里觉得刺眼时用）。
- * 深色配色 0…60，亮色配色 -60…0 —— 方向由 `tone` 决定，见 `lightnessRange`。
+ *   screen + 白色     加法提亮（黑也被抬起来，不会像 brightness() 那样对黑无效）
+ *   multiply + 黑色   乘法压暗（纸白在强光下用）
+ *
+ * alpha 取 mag/255：screen 在暗部近似"每通道 +mag"，和最初那套加性抬升数值一致，
+ * 但现在盖的是整块屏幕。
  */
 const LIGHTNESS_MAX = 60
 
@@ -92,57 +87,16 @@ function lightnessRange(scheme) {
   return scheme.tone === 'light' ? { min: -LIGHTNESS_MAX, max: 0 } : { min: 0, max: LIGHTNESS_MAX }
 }
 
-/**
- * 每一档抬多少。表面抬 N；正文本来就亮，抬 N-7 就够；最暗的那档最需要救，
- * 抬 N+5；强调色只抬一点点，否则黄/青会被冲成土色。
- */
-function lightnessSteps(level) {
-  const n = Number(level) || 0
-  // 压暗是"整块曝光下调"：表面和文字抬/压同一个数，对比度才不会跟着掉。
-  if (n < 0) {
-    return { surfaces: n, text: n, textDim: n, textFaint: n, accent: Math.round(n * 0.5), accentDim: Math.round(n * 0.5) }
-  }
+/** 档位 → 曝光层参数（纯函数，测试直接钉数值）。 */
+function lightnessOverlay(level, tone) {
+  // 亮色主题只保留"压暗"这一半：正数一律当 0，否则纸白会被提亮成一片白。
+  const n = tone === 'light' ? Math.min(0, Number(level) || 0) : Number(level) || 0
+  const mag = Math.min(LIGHTNESS_MAX, Math.abs(n))
+  const up = n > 0
   return {
-    surfaces: n,
-    text: Math.max(0, n - 7),
-    textDim: Math.max(0, n - 1),
-    textFaint: Math.min(255, n + 5),
-    accent: Math.round(n * 0.1),
-    accentDim: Math.round(n * 0.2),
-  }
-}
-
-/**
- * 按档位派生一个抬亮过的 scheme。
- *
- * 0 档直接返回原对象（引用相同），保证"默认档位零行为变化"——测试里也是这么钉的。
- * 派生在 tokensFor() 之前完成，所以换配色和换档位走同一条路，不会互相覆盖。
- */
-function withLightness(scheme, level) {
-  const steps = lightnessSteps(level)
-  // 亮色主题只走"压暗"这一半：纸白再抬就糊成一片白。
-  // 注意这里是把正数夹到 0，而不是整段跳过 —— 用户在纸白下把滑块拖到负数是
-  // 合法且必要的（强光环境看不了那么亮的纸）。
-  if (scheme.tone === 'light' && Number(level) > 0) return scheme
-  if (steps.surfaces === 0) return scheme
-  return {
-    ...scheme,
-    bg: raise(scheme.bg, steps.surfaces),
-    bgPanel: raise(scheme.bgPanel, steps.surfaces),
-    bgWin: raise(scheme.bgWin, steps.surfaces),
-    sidebar: raise(scheme.sidebar, steps.surfaces),
-    text: raise(scheme.text, steps.text),
-    secondary: raise(scheme.secondary, steps.text),
-    textDim: raise(scheme.textDim, steps.textDim),
-    textFaint: raise(scheme.textFaint, steps.textFaint),
-    accent: raise(scheme.accent, steps.accent),
-    accentBright: raise(scheme.accentBright, steps.accent),
-    accentDim: raise(scheme.accentDim, steps.accentDim),
-    red: raise(scheme.red, steps.accent),
-    redBright: raise(scheme.redBright, steps.accent),
-    green: raise(scheme.green, steps.accent),
-    cyan: raise(scheme.cyan, steps.accent),
-    glitch: scheme.glitch.map((value) => raise(value, steps.accentDim)),
+    blend: up ? 'screen' : 'multiply',
+    color: up ? '#ffffff' : '#000000',
+    alpha: Math.round((mag / 255) * 1000) / 1000,
   }
 }
 

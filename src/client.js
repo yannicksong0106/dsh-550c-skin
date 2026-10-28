@@ -320,15 +320,13 @@ function atmosphereOn(axis) {
 /** The design tokens this plugin writes on <html> for its own stylesheet. */
 function applySkinTokens(scheme) {
   const root = document.documentElement
-  // 【亮度】档位在这里落地：先在 tokensFor 之前派生一个抬亮过的 scheme，
-  // 所以换档和换配色走的是同一条路，两者不会互相覆盖。
-  const effective = withLightness(scheme, prefs.lightness)
-  for (const [name, value] of Object.entries(skinTokensFor(effective))) root.style.setProperty(name, value)
+  for (const [name, value] of Object.entries(skinTokensFor(scheme))) root.style.setProperty(name, value)
   // The CRT's two strength knobs live here rather than in the stylesheet so the
   // whole palette, atmosphere included, comes out of one scheme record.
   const light = (scheme.tone ?? 'dark') === 'light'
   root.style.setProperty('--c-scan-strength', light ? '0.14' : '0.5')
   root.style.setProperty('--c-vig-strength', light ? '0.22' : '0.7')
+  applyLift(scheme)
 }
 
 function retractSkinTokens(scheme) {
@@ -337,20 +335,44 @@ function retractSkinTokens(scheme) {
   for (const name of ['--c-scan-strength', '--c-vig-strength']) root.style.removeProperty(name)
 }
 
+/** 把亮度档位落到曝光层上；0 档直接透明，等于没有这一层。 */
+function applyLift(scheme) {
+  if (liftLayer === null) return
+  const overlay = lightnessOverlay(prefs.lightness, scheme.tone ?? 'dark')
+  liftLayer.style.background = overlay.color
+  liftLayer.style.mixBlendMode = overlay.blend
+  liftLayer.style.opacity = String(overlay.alpha)
+  // 0 档直接不渲染：一个全屏 mix-blend-mode 层即使 opacity 0，也会让合成器
+  // 每一帧多读一次背面。默认档位不该为这个功能付任何代价。
+  liftLayer.style.display = overlay.alpha === 0 ? 'none' : 'block'
+}
+
 /** 护眼层：一个全屏暖色乘法层，挂一次就够，开关靠 <html> 上的属性。 */
 let eyeLayer = null
+/** 曝光层：亮度滑块的真正执行者，盖住整块界面（含图片/代码/边框）。 */
+let liftLayer = null
+
 function mountEye() {
-  if (eyeLayer !== null || document.body === null) return
-  const el = document.createElement('div')
-  el.className = 'c-eye'
-  el.setAttribute('aria-hidden', 'true')
-  document.body.appendChild(el)
-  eyeLayer = el
+  if (document.body === null) return
+  if (eyeLayer === null) {
+    const el = document.createElement('div')
+    el.className = 'c-eye'
+    el.setAttribute('aria-hidden', 'true')
+    document.body.appendChild(el)
+    eyeLayer = el
+  }
+  if (liftLayer === null) {
+    const el = document.createElement('div')
+    el.className = 'c-lift'
+    el.setAttribute('aria-hidden', 'true')
+    document.body.appendChild(el)
+    liftLayer = el
+  }
 }
+
 function unmountEye() {
-  if (eyeLayer === null) return
-  eyeLayer.remove()
-  eyeLayer = null
+  if (eyeLayer !== null) { eyeLayer.remove(); eyeLayer = null }
+  if (liftLayer !== null) { liftLayer.remove(); liftLayer = null }
 }
 
 /** The effect switches, as attributes on <html>: presentation, not state. */
@@ -534,7 +556,7 @@ function activate(scheme) {
  * it, so nothing else can retract it.
  */
 function applyLadder(scheme) {
-  const declarations = Object.entries(tokensFor(withLightness(scheme, prefs.lightness)))
+  const declarations = Object.entries(tokensFor(scheme))
     .map(([name, value]) => name + ':' + value)
     .join(';')
   let style = document.getElementById(LADDER_STYLE_ID)
