@@ -1457,13 +1457,13 @@ html[data-550c] .c-dash-globe {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 132px;
-  margin-top: 6px;
+  height: 150px;
+  margin-top: 4px;
 }
 
 html[data-550c] .c-dash-canvas {
-  width: 120px;
-  height: 120px;
+  width: 134px;
+  height: 134px;
   display: block;
 }
 
@@ -1480,8 +1480,8 @@ html[data-550c] .c-dash-globe-label { left: 2px; }
 html[data-550c] .c-dash-globe-speed { right: 2px; letter-spacing: 0.1em; }
 
 html[data-550c] .c-dash-card {
-  margin-top: 8px;
-  padding: 8px 10px 9px;
+  margin-top: 10px;
+  padding: 10px 11px 11px;
   border-radius: 9px;
   background: linear-gradient(180deg, color-mix(in srgb, var(--c-amber) 5%, transparent), color-mix(in srgb, var(--c-amber) 2%, transparent));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-amber) 10%, transparent);
@@ -1656,18 +1656,22 @@ html[data-550c] [data-rightbar-col] [class*='_hero'] {
 
 /* 550C 字标（与对话框左上角同一个字形表，4×5 单元）。 */
 html[data-550c] .c-dash-mark {
+  /* 4×5 单元字：格子 4px、格距 3px —— 3px/2px 时字糊成一团，看不出是"550C"。 */
+  --cell: 4px;
+  --gap: 3px;
   display: grid;
-  grid-template-columns: repeat(var(--cols, 17), 3px);
-  gap: 2px;
-  margin: 2px 0 6px;
+  grid-template-columns: repeat(var(--cols, 19), var(--cell));
+  gap: var(--gap);
+  margin: 6px 0 10px;
   width: max-content;
 }
 
 html[data-550c] .c-dash-mark .c-cell {
-  width: 3px;
-  height: 3px;
+  width: var(--cell);
+  height: var(--cell);
   background: var(--c-amber);
-  opacity: 0.85;
+  opacity: 0.9;
+  border-radius: 0.5px;
 }
 
 html[data-550c] .c-dash-mark .c-cell[data-on='0'] {
