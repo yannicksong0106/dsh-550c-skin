@@ -1411,6 +1411,29 @@ html[data-550c] .c-dash {
   font-family: var(--c-mono);
 }
 
+/* 右栏可以很宽（默认是画幅的 45%），宽的时候仪表排成两栏：地球在左，
+   读数在右，不然一行 48 个点阵字符会拉成一条细线。 */
+html[data-550c] .c-dash[data-wide='on'] {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  column-gap: 18px;
+  align-items: start;
+}
+
+html[data-550c] .c-dash[data-wide='on'] .c-dash-head {
+  grid-column: 1 / -1;
+}
+
+html[data-550c] .c-dash[data-wide='on'] .c-dash-globe {
+  grid-row: span 2;
+  height: 168px;
+}
+
+html[data-550c] .c-dash[data-wide='on'] .c-dash-canvas {
+  width: 150px;
+  height: 150px;
+}
+
 html[data-550c] .c-dash-head {
   display: flex;
   align-items: center;
@@ -1547,9 +1570,9 @@ html[data-550c] .c-dash-matrix {
   position: relative;
   margin-top: 7px;
   font-size: 9px;
-  line-height: 11px;
+  line-height: 12px;
   letter-spacing: 0;
-  white-space: nowrap;
+  white-space: pre;
   overflow: hidden;
 }
 
@@ -1578,3 +1601,35 @@ html[data-550c] .c-dash-stat {
 
 html[data-550c] .c-dash-stat { justify-content: flex-start; margin-top: 1px; }
 
+/* ── 16. 右栏指南页：压平成清单 ──────────────────────────────────────────── */
+
+/* 右栏原本是一页"门卡"：大圆角、彩色图标、两行说明。它和仪表并排时读起来是
+   两套东西，所以这里把卡片压平成行：去掉底色与圆角，只留一条发丝分隔线，
+   字体换成等宽（字号不动 —— 布局契约不允许改字号，改了会挤行高）。
+
+   只作用于右栏内容区里的按钮，不碰左栏，也不碰对话区。 */
+
+html[data-550c] [data-rightbar-col] [class*="_tabHostBody"] button,
+html[data-550c] [data-rightbar-col] [class*="_tabHostBody"] a[role='button'],
+html[data-550c] [data-rightbar-col] [class*="_tabHostBody"] [role='button'] {
+  background: transparent;
+  background-image: none;
+  border-radius: 6px;
+  box-shadow: inset 0 -1px 0 var(--c-rule-color);
+  font-family: var(--c-mono);
+  letter-spacing: 0.04em;
+  color: var(--c-text);
+}
+
+html[data-550c] [data-rightbar-col] [class*="_tabHostBody"] button:hover,
+html[data-550c] [data-rightbar-col] [class*="_tabHostBody"] [role='button']:hover {
+  background: rgba(232, 160, 32, 0.08);
+  box-shadow: inset 2px 0 0 var(--c-amber), inset 0 -1px 0 var(--c-rule-color);
+}
+
+/* 卡片里的说明行：小一号、暗一档，读起来像清单的副行。 */
+html[data-550c] [data-rightbar-col] [class*="_tabHostBody"] button small,
+html[data-550c] [data-rightbar-col] [class*="_tabHostBody"] [role='button'] small {
+  color: var(--c-text-faint);
+  letter-spacing: 0.02em;
+}

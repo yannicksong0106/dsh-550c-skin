@@ -171,19 +171,39 @@ function mountDashboard() {
 
   /* ── readouts ─────────────────────────────────────────────────────────── */
   let liveSpans = []
-  const rebuildMatrix = (threads) => {
-    if (liveSpans.length === threads) return
-    ghost.textContent = '\u28FF'.repeat(threads * CELLS)
+  let matrixPerRow = 0
+  /**
+   * 重建点阵。
+   *
+   * 窄面板（右栏实际内容宽约 240px）放不下 16 核 × 3 字符，字会小到 7px，
+   * 所以按面板宽度决定每行几个核：宽面板 16 个一行，窄面板 8 个一行、两行显示。
+   * ghost 与 live 用同样的换行位置，字符网格才对得上。
+   */
+  const rebuildMatrix = (threads, perRow) => {
+    if (liveSpans.length === threads && matrixPerRow === perRow) return
+    matrixPerRow = perRow
+    const rows = Math.ceil(threads / perRow)
+    let ghostText = ''
+    for (let row = 0; row < rows; row += 1) {
+      const count = Math.min(perRow, threads - row * perRow)
+      ghostText += '\u28FF'.repeat(count * CELLS)
+      if (row < rows - 1) ghostText += '\n'
+    }
+    ghost.textContent = ghostText
     live.textContent = ''
     liveSpans = []
-    for (let index = 0; index < threads; index += 1) {
-      const span = document.createElement('span')
-      span.textContent = '\u2800'.repeat(CELLS)
-      live.appendChild(span)
-      liveSpans.push(span)
+    for (let row = 0; row < rows; row += 1) {
+      const count = Math.min(perRow, threads - row * perRow)
+      for (let index = 0; index < count; index += 1) {
+        const span = document.createElement('span')
+        span.textContent = '\u2800'.repeat(CELLS)
+        live.appendChild(span)
+        liveSpans.push(span)
+      }
+      if (row < rows - 1) live.appendChild(document.createTextNode('\n'))
     }
     ruler.textContent = ''
-    for (const at of [0, Math.round(threads / 4), Math.round(threads / 2), Math.round((threads * 3) / 4)]) {
+    for (const at of [0, threads - 1]) {
       const mark = document.createElement('span')
       mark.textContent = String(at)
       ruler.appendChild(mark)
@@ -191,6 +211,23 @@ function mountDashboard() {
     const tail = document.createElement('span')
     tail.textContent = threads + ' THREADS'
     ruler.appendChild(tail)
+  }
+
+  /** 点阵铺满面板宽度：48 个字符的宽度反过来定字号。 */
+  const fitMatrix = () => {
+    const width = root.clientWidth
+    if (width === 0 || state.threads === 0) return
+    const wide = width > 460
+    if (wide) root.dataset.wide = 'on'
+    else delete root.dataset.wide
+    const perRow = wide ? 16 : 8
+    rebuildMatrix(state.threads, perRow)
+    const chars = perRow * CELLS
+    // 两栏时点阵在右半栏里，宽度要按**它自己的容器**算，不能按整个仪表算。
+    const available = matrix.clientWidth > 20 ? matrix.clientWidth - 4 : width - 26
+    const size = Math.max(7, Math.min(20, Math.floor(available / chars / 0.62)))
+    matrix.style.fontSize = size + 'px'
+    matrix.style.lineHeight = Math.round(size * 1.3) + 'px'
   }
 
   const renderState = () => {
@@ -207,7 +244,7 @@ function mountDashboard() {
     upSub.textContent = state.tps === null ? 'waiting for a turn' : 'model stream'
 
     if (state.threads > 0) {
-      rebuildMatrix(state.threads)
+      fitMatrix()
       let maxLoad = 0
       let minLoad = 100
       for (let index = 0; index < state.cores.length; index += 1) {
@@ -269,7 +306,10 @@ function mountDashboard() {
   let host = null
   let inserted = false
   const attach = () => {
-    const next = document.querySelector('[data-rightbar-col] [class*="_panelBody"]')
+    // 插到面板的**内容区**（tabHostBody），不是 panelBody —— 后者是个 flex 行，
+    // 里面还并排放着 panel 的 surface；插在那儿会变成"多出来的一栏"。
+    const next = document.querySelector('[data-rightbar-col] [class*="_tabHostBody"]')
+      ?? document.querySelector('[data-rightbar-col] [class*="_panelBody"]')
     if (next === null) {
       if (host !== null) { root.remove(); host = null; inserted = false }
       return
@@ -282,6 +322,7 @@ function mountDashboard() {
       host.insertBefore(root, host.firstChild)
       inserted = true
       resize()
+      fitMatrix()
     }
   }
 
