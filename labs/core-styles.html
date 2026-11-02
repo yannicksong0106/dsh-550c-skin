@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>核心占用 · 四种形式</title>
+<style>
+:root{--amber:#e8a020;--amber-b:#ffd08a;--dim:#7a6f5c;--text:#cfd8e3;--mono:"Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:#0a0d12;font-family:var(--mono);color:var(--text);display:flex;flex-wrap:wrap;gap:14px;padding:16px}
+.box{width:300px;border-radius:10px;background:linear-gradient(180deg,#070a10,#04060a);border:1px solid rgba(232,160,32,.14);padding:10px 12px 12px}
+.lab{font-size:8px;letter-spacing:.26em;color:var(--dim);margin-bottom:8px}
+.val{float:right;color:var(--amber-b);font-size:9px}
+/* 1. 无框细柱 */
+.bars{display:flex;align-items:flex-end;gap:5px;height:34px;padding-bottom:1px;border-bottom:1px solid rgba(232,160,32,.18)}
+.bars i{flex:1;position:relative;height:100%;display:flex;align-items:flex-end}
+.bars i>b{width:100%;background:linear-gradient(180deg,var(--amber-b),rgba(232,160,32,.45));border-radius:1px 1px 0 0}
+.bars i>s{position:absolute;left:0;right:0;height:1px;background:rgba(255,240,205,.7)}
+/* 2. 点阵 */
+.dots{display:grid;grid-template-columns:repeat(16,1fr);gap:4px;align-items:end;height:34px}
+.dots i{display:flex;flex-direction:column-reverse;gap:2px;height:100%;justify-content:flex-start}
+.dots i>u{display:block;height:4px;border-radius:1px;background:rgba(232,160,32,.10)}
+.dots i>u.on{background:var(--amber)}
+.dots i>u.top{background:var(--amber-b)}
+/* 3. 热力格 */
+.heat{display:grid;grid-template-columns:repeat(16,1fr);gap:4px}
+.heat i{aspect-ratio:1;border-radius:2px;background:var(--amber);opacity:.08}
+/* 4. 横条 */
+.hbars{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px}
+.hbars div{display:flex;align-items:center;gap:6px;font-size:8px;color:var(--dim);height:15px}
+.hbars div em{width:14px;font-style:normal;text-align:right;opacity:.7}
+.hbars div span{flex:1;height:3px;background:rgba(232,160,32,.10);border-radius:2px;overflow:hidden}
+.hbars div span b{display:block;height:100%;background:var(--amber);border-radius:2px}
+.hbars div strong{width:26px;text-align:right;color:var(--amber-b);font-weight:400}
+</style></head><body>
+<div class="box"><div class="lab">A · 无框细柱<span class="val" id="v1">33%</span></div><div class="bars" id="b1"></div></div>
+<div class="box"><div class="lab">B · 点阵列<span class="val" id="v2">33%</span></div><div class="dots" id="b2"></div></div>
+<div class="box"><div class="lab">C · 热力格<span class="val" id="v3">33%</span></div><div class="heat" id="b3"></div></div>
+<div class="box"><div class="lab">D · 横条双列<span class="val" id="v4">33%</span></div><div class="hbars" id="b4"></div></div>
+<script>
+var N = 16
+function vals(t) {
+  var out = []
+  for (var i = 0; i < N; i += 1) out.push(Math.max(2, Math.min(100, 34 + 34 * Math.sin(t / 1.9 + i * 0.83) + 14 * Math.sin(t / 0.7 + i))))
+  return out
+}
+var b1 = document.getElementById('b1'), b2 = document.getElementById('b2'), b3 = document.getElementById('b3'), b4 = document.getElementById('b4')
+for (var i = 0; i < N; i += 1) {
+  var a = document.createElement('i'); a.appendChild(document.createElement('b')); a.appendChild(document.createElement('s')); b1.appendChild(a)
+  var b = document.createElement('i')
+  for (var d = 0; d < 5; d += 1) { var u = document.createElement('u'); b.appendChild(u) }
+  b2.appendChild(b)
+  var c = document.createElement('i'); b3.appendChild(c)
+  var row = document.createElement('div')
+  var em = document.createElement('em'); em.textContent = i
+  var sp = document.createElement('span'); var bb = document.createElement('b'); sp.appendChild(bb)
+  var st = document.createElement('strong'); st.textContent = '0%'
+  row.appendChild(em); row.appendChild(sp); row.appendChild(st); b4.appendChild(row)
+}
+function tick() {
+  var t = performance.now() / 1000
+  var v = vals(t)
+  var avg = Math.round(v.reduce(function (a, b) { return a + b }, 0) / v.length)
+  document.getElementById('v1').textContent = avg + '%'
+  document.getElementById('v2').textContent = avg + '%'
+  document.getElementById('v3').textContent = avg + '%'
+  document.getElementById('v4').textContent = avg + '%'
+  for (var i = 0; i < N; i += 1) {
+    var x = v[i]
+    b1.children[i].firstElementChild.style.height = x + '%'
+    b1.children[i].lastElementChild.style.bottom = Math.min(100, x + 8) + '%'
+    var lit = Math.round(x / 20)
+    var units = b2.children[i].children
+    for (var d = 0; d < 5; d += 1) {
+      units[d].className = d < lit ? (d === lit - 1 ? 'on top' : 'on') : ''
+    }
+    b3.children[i].style.opacity = (0.07 + (x / 100) * 0.93).toFixed(2)
+    var row = b4.children[i]
+    row.children[1].firstElementChild.style.width = x + '%'
+    row.children[2].textContent = Math.round(x) + '%'
+  }
+  requestAnimationFrame(tick)
+}
+requestAnimationFrame(tick)
+</script></body></html>

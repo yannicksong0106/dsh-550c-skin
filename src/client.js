@@ -105,6 +105,7 @@ const DEFAULT_PREFS = {
   // 【亮度】0 = 原样。四套配色的底色都在 #010101–#04060a，白天确实看不清层次。
   lightness: '0',
   eye: 'off',
+  dash: 'on',
   builtin: DEFAULT_BUILTIN,
 }
 
@@ -139,6 +140,7 @@ const PREFS_SCHEMA = {
   mark: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.mark },
   lightness: { allowed: null, fallback: DEFAULT_PREFS.lightness },
   eye: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.eye },
+  dash: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.dash },
   builtin: { allowed: BUILTIN_PREFERENCES, fallback: DEFAULT_PREFS.builtin },
 }
 
@@ -527,6 +529,8 @@ function activate(scheme) {
     // standing READY readout. Mounted after the tokens so its first painted
     // frame already has the scheme's colours.
     stopMark: prefs.mark === 'on' ? mountDialogConsole() : null,
+    // 右栏仪表盘：地球 + 链路 + 逐核占用。右栏关着的时候它什么也不做。
+    stopDash: prefs.dash === 'on' ? mountDashboard() : null,
   }
 }
 
@@ -654,6 +658,7 @@ function deactivate() {
   if (previous.stopCrt !== null) previous.stopCrt()
   if (previous.stopPanel !== null) previous.stopPanel()
   if (previous.stopMark !== null) previous.stopMark()
+  if (previous.stopDash !== null) previous.stopDash()
   // Everything below is shared document state. During a live reload this teardown
   // can run AFTER the replacement instance has claimed it, and stripping it then
   // is what made the palette vanish while the newer instance's decorations stayed
@@ -712,6 +717,14 @@ function republish() {
   applyLadder(live.scheme)
 
   const wantsMark = prefs.mark === 'on'
+  const wantsDash = prefs.dash === 'on'
+  if (live.stopDash !== undefined && live.stopDash !== null && !wantsDash) {
+    live.stopDash()
+    live.stopDash = null
+  } else if ((live.stopDash === undefined || live.stopDash === null) && wantsDash) {
+    live.stopDash = mountDashboard()
+  }
+
   if (live.stopMark !== null && !wantsMark) {
     live.stopMark()
     live.stopMark = null
@@ -1416,6 +1429,25 @@ function LightnessRow() {
 }
 
 /** 护眼模式：整屏加一层暖色乘法层，压低蓝光。开关是全局的，和配色无关。 */
+function DashRow() {
+  const [value, setValue] = React.useState(() => prefs.dash)
+  return React.createElement(SegmentRow, {
+    title: '右栏仪表',
+    note: '右栏顶部一块读数：地球、链路状态、逐核占用。关掉就只剩原来的四个入口。',
+    value,
+    options: [
+      { value: 'on', label: '开启' },
+      { value: 'off', label: '关闭' },
+    ],
+    onChoose: (next) => {
+      prefs = { ...prefs, dash: next }
+      writePrefs(prefs)
+      setValue(next)
+      persist()
+      republish()
+    },
+  })
+}
 function EyeRow() {
   const [value, setValue] = React.useState(() => prefs.eye)
   return React.createElement(SegmentRow, {
@@ -1464,7 +1496,8 @@ ctx.slots.inject('settings.550c.item', () =>
     ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-lightness', order: 25 }, LightnessRow),
   )
   ctx.slots.inject('settings.550c.item', () =>
-    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-eye', order: 28 }, EyeRow),
+    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-dash', order: 26 }, DashRow),
+  ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-eye', order: 28 }, EyeRow),
   )
   ctx.slots.inject('settings.550c.item', () =>
     ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-panel', order: 30 }, PanelRow),

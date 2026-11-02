@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>核心占用 · 字形方案</title>
+<style>
+:root{--amber:#e8a020;--amber-b:#ffd08a;--dim:#7a6f5c;--text:#cfd8e3;--mono:"Cascadia Mono",Consolas,"Cascadia Code",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:#0a0d12;font-family:var(--mono);color:var(--text);padding:16px;display:flex;flex-direction:column;gap:12px}
+.box{width:300px;border-radius:10px;background:linear-gradient(180deg,#070a10,#04060a);border:1px solid rgba(232,160,32,.14);padding:10px 12px 12px}
+.lab{font-size:8px;letter-spacing:.26em;color:var(--dim);margin-bottom:7px;display:flex;justify-content:space-between}
+.lab span{color:var(--amber-b)}
+.glyphs{font-size:19px;line-height:1;letter-spacing:.06em;color:var(--amber);font-family:"Cascadia Mono",Consolas,monospace;white-space:nowrap}
+.glyphs .dim{color:rgba(232,160,32,.22)}
+.idx{font-size:7.5px;letter-spacing:.1em;color:var(--dim);opacity:.75;margin-top:5px;display:flex;justify-content:space-between}
+.mix b{font-weight:400;color:var(--amber-b)}
+.wide{font-size:11px;letter-spacing:0;line-height:1.05;white-space:nowrap;color:var(--amber)}
+</style></head><body>
+
+<div class="box">
+  <div class="lab">E · 盲文点阵（每核一个字符，8 级）<span id="e1">33%</span></div>
+  <div class="glyphs" id="g1"></div>
+  <div class="idx"><span>0</span><span>3</span><span>7</span><span>11</span><span>15</span></div>
+</div>
+
+<div class="box">
+  <div class="lab">F · 方块字（▁▂▃▄▅▆▇█，连续感）<span id="e2">33%</span></div>
+  <div class="glyphs" id="g2" style="font-size:20px;letter-spacing:.02em"></div>
+  <div class="idx"><span>16 THREADS</span><span>MAX 73 · MIN 2</span></div>
+</div>
+
+<div class="box">
+  <div class="lab">G · 盲文宽幅（每核 3 字符 = 24 级精度）<span id="e3">33%</span></div>
+  <div class="wide" id="g3"></div>
+  <div class="idx"><span>0</span><span>15</span></div>
+</div>
+
+<script>
+var N = 16
+var BRAILLE = ['⠀','⠁','⠃','⠇','⠏','⠟','⠿','⡿','⣿']
+var BLOCKS = ['▁','▂','▃','▄','▅','▆','▇','█']
+function vals(t) {
+  var out = []
+  for (var i = 0; i < N; i += 1) out.push(Math.max(2, Math.min(100, 34 + 34 * Math.sin(t / 1.9 + i * 0.83) + 14 * Math.sin(t / 0.7 + i))))
+  return out
+}
+function tick() {
+  var t = performance.now() / 1000
+  var v = vals(t)
+  var avg = Math.round(v.reduce(function (a, b) { return a + b }, 0) / v.length)
+  document.getElementById('e1').textContent = avg + '%'
+  document.getElementById('e2').textContent = avg + '%'
+  document.getElementById('e3').textContent = avg + '%'
+  var s1 = '', s2 = '', s3 = ''
+  for (var i = 0; i < N; i += 1) {
+    var x = v[i]
+    s1 += BRAILLE[Math.min(8, Math.round(x / 100 * 8))]
+    s2 += BLOCKS[Math.min(7, Math.round(x / 100 * 7))]
+    /* 每核 3 个字：24 级 */
+    var lv = Math.round(x / 100 * 24)
+    for (var k = 0; k < 3; k += 1) {
+      var part = Math.max(0, Math.min(8, lv - k * 8))
+      s3 += BRAILLE[part]
+    }
+  }
+  document.getElementById('g1').textContent = s1
+  document.getElementById('g2').textContent = s2
+  document.getElementById('g3').textContent = s3
+  requestAnimationFrame(tick)
+}
+requestAnimationFrame(tick)
+</script></body></html>
