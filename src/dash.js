@@ -80,7 +80,7 @@ function mountDashboard() {
       for (const char of row) {
         const cell = document.createElement('span')
         cell.className = 'c-cell'
-        if (char === '·') cell.dataset.on = '0'
+        if (char === '·' || char === ' ') cell.dataset.on = '0'
         mark.appendChild(cell)
       }
     }
@@ -341,7 +341,10 @@ function mountDashboard() {
     // 开合面板都在这条路径上，多画一帧就多一次合成。
     if (document.visibilityState !== 'visible') return
     if (!root.isConnected) return
-    if (ms - lastDraw < 32) return
+    if (ms - lastDraw < 42) return
+    // 布局正在变化时不要抢帧：开合面板/拖宽度的动画期间，画布重绘会直接
+    // 变成掉帧。
+    if (ms - lastResizeAt < 320) return
     lastDraw = ms
     drawGlobe(ms)
   }
@@ -350,6 +353,8 @@ function mountDashboard() {
   let host = null
   let inserted = false
   let sizeObserver = null
+  let fitTimer = null
+  let lastResizeAt = 0
   const attach = () => {
     // 插到面板的**内容区**（tabHostBody），不是 panelBody —— 后者是个 flex 行，
     // 里面还并排放着 panel 的 surface；插在那儿会变成"多出来的一栏"。
@@ -371,7 +376,13 @@ function mountDashboard() {
       resize()
       fitMatrix()
       if (sizeObserver === null) {
-        sizeObserver = new ResizeObserver(() => fitMatrix())
+        sizeObserver = new ResizeObserver(() => {
+          // 开合面板、拖宽度时 ResizeObserver 会连发几十次；每次都改字号等于
+          // 每一帧都重新排版一次点阵，这就是"卡顿收缩动画"的来源。
+          lastResizeAt = performance.now()
+          if (fitTimer !== null) window.clearTimeout(fitTimer)
+          fitTimer = window.setTimeout(() => { fitTimer = null; fitMatrix() }, 160)
+        })
         sizeObserver.observe(root)
       }
     }
@@ -463,6 +474,7 @@ function mountDashboard() {
     observer.disconnect()
     paletteObserver.disconnect()
     if (attachTimer !== null) window.clearTimeout(attachTimer)
+    if (fitTimer !== null) window.clearTimeout(fitTimer)
     if (sizeObserver !== null) sizeObserver.disconnect()
     if (pollTimer !== null) window.clearInterval(pollTimer)
     if (raf !== null) window.cancelAnimationFrame(raf)
