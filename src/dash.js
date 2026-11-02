@@ -45,6 +45,7 @@ function mountDashboard() {
     rtt: null,
     tps: null,
     cpu: 0,
+    self: 0,
     cores: [],
     memUsed: 0,
     memTotal: 0,
@@ -126,6 +127,12 @@ function mountDashboard() {
   const ruler = make('div', 'c-dash-ruler', sysCard)
   const stat = make('div', 'c-dash-stat', sysCard)
 
+  const appLine = make('div', 'c-dash-line', sysCard)
+  make('b', 'c-dash-name', appLine).textContent = 'APP'
+  const appTrack = make('span', 'c-dash-track', appLine)
+  const appFill = make('i', 'c-dash-fill', appTrack)
+  const appNum = make('span', 'c-dash-num', appLine)
+
   const memLine = make('div', 'c-dash-line', sysCard)
   make('b', 'c-dash-name', memLine).textContent = 'MEM'
   const memTrack = make('span', 'c-dash-track', memLine)
@@ -166,6 +173,7 @@ function mountDashboard() {
 
   let ctx2d = null
   let size = 0
+  const staticLayer = document.createElement('canvas')
   const resize = () => {
     const rect = canvas.getBoundingClientRect()
     const dpr = Math.min(2, window.devicePixelRatio || 1)
@@ -173,6 +181,23 @@ function mountDashboard() {
     canvas.width = size
     canvas.height = size
     ctx2d = canvas.getContext('2d')
+    // 球体底光和外圈是不动的，预渲染一次；每帧只画点云，
+    // 否则每帧两次 createRadialGradient + 一次 arc 描边都在抢主线程。
+    staticLayer.width = size
+    staticLayer.height = size
+    const sg = staticLayer.getContext('2d')
+    const half = size / 2
+    const radius = half - size * 0.06
+    const shade = sg.createRadialGradient(half - radius * 0.38, half - radius * 0.38, radius * 0.05, half, half, radius)
+    shade.addColorStop(0, hexToRgba(palette.bright, 0.1))
+    shade.addColorStop(1, hexToRgba(palette.amber, 0.02))
+    sg.beginPath()
+    sg.arc(half, half, radius, 0, 6.2832)
+    sg.fillStyle = shade
+    sg.fill()
+    sg.strokeStyle = hexToRgba(palette.amber, 0.22)
+    sg.lineWidth = Math.max(1, size / 180)
+    sg.stroke()
   }
 
   const drawGlobe = (ms) => {
@@ -180,16 +205,7 @@ function mountDashboard() {
     const half = size / 2
     const radius = half - size * 0.06
     ctx2d.clearRect(0, 0, size, size)
-    const shade = ctx2d.createRadialGradient(half - radius * 0.38, half - radius * 0.38, radius * 0.05, half, half, radius)
-    shade.addColorStop(0, hexToRgba(palette.bright, 0.1))
-    shade.addColorStop(1, hexToRgba(palette.amber, 0.02))
-    ctx2d.beginPath()
-    ctx2d.arc(half, half, radius, 0, 6.2832)
-    ctx2d.fillStyle = shade
-    ctx2d.fill()
-    ctx2d.strokeStyle = hexToRgba(palette.amber, 0.22)
-    ctx2d.lineWidth = Math.max(1, size / 180)
-    ctx2d.stroke()
+    ctx2d.drawImage(staticLayer, 0, 0)
     const theta = ((ms * 0.009) * Math.PI) / 180
     for (let index = 0; index < dots.length; index += 1) {
       const lat = dots[index][0]
@@ -302,6 +318,8 @@ function mountDashboard() {
     }
 
     cpuNum.textContent = Math.round(state.cpu) + '%'
+    appNum.textContent = (state.self ?? 0).toFixed(1) + '%'
+    appFill.style.width = Math.max(0, Math.min(100, (state.self ?? 0) * 4)) + '%'
     cpuFill.style.width = Math.max(0, Math.min(100, state.cpu)) + '%'
     const memRatio = state.memTotal > 0 ? (state.memUsed / state.memTotal) * 100 : 0
     memNum.textContent = state.memUsed.toFixed(1) + 'G'
@@ -321,6 +339,7 @@ function mountDashboard() {
       state.rtt = Math.round(performance.now() - started)
       state.link = 'ESTABLISHED'
       state.cpu = typeof data.cpu.load === 'number' ? data.cpu.load : 0
+      state.self = typeof data.cpu.self === 'number' ? data.cpu.self : 0
       state.cores = Array.isArray(data.cpu.cores) ? data.cpu.cores : []
       state.threads = data.cpu.count || state.cores.length
       state.memTotal = data.mem.total / 1e9
@@ -344,6 +363,7 @@ function mountDashboard() {
     if (ms - lastDraw < 42) return
     // 布局正在变化时不要抢帧：开合面板/拖宽度的动画期间，画布重绘会直接
     // 变成掉帧。
+    if (dragging) return
     if (ms - lastResizeAt < 320) return
     lastDraw = ms
     drawGlobe(ms)
@@ -352,9 +372,11 @@ function mountDashboard() {
   /* ── mount / re-mount ─────────────────────────────────────────────────── */
   let host = null
   let inserted = false
+  let mountTimer = null
   let sizeObserver = null
   let fitTimer = null
   let lastResizeAt = 0
+  let dragging = false
   const attach = () => {
     // 插到面板的**内容区**（tabHostBody），不是 panelBody —— 后者是个 flex 行，
     // 里面还并排放着 panel 的 surface；插在那儿会变成"多出来的一栏"。
@@ -371,6 +393,19 @@ function mountDashboard() {
       inserted = false
     }
     if (!inserted || root.parentElement !== host) {
+      // 面板正在展开时立刻插入，会把首帧绘制压进那段收缩动画里。
+      // 等 260ms（动画结束）再挂，动画期间 DOM 保持轻量。
+      if (!inserted) {
+        if (mountTimer !== null) window.clearTimeout(mountTimer)
+        mountTimer = window.setTimeout(() => {
+          mountTimer = null
+          if (host !== null && root.parentElement !== host) host.insertBefore(root, host.firstChild)
+          inserted = true
+          resize()
+          fitMatrix()
+        }, 260)
+        return
+      }
       host.insertBefore(root, host.firstChild)
       inserted = true
       resize()
@@ -380,15 +415,20 @@ function mountDashboard() {
           // 开合面板、拖宽度时 ResizeObserver 会连发几十次；每次都改字号等于
           // 每一帧都重新排版一次点阵，这就是"卡顿收缩动画"的来源。
           lastResizeAt = performance.now()
+          if (dragging) return
           if (fitTimer !== null) window.clearTimeout(fitTimer)
-          fitTimer = window.setTimeout(() => { fitTimer = null; fitMatrix() }, 160)
+    if (mountTimer !== null) window.clearTimeout(mountTimer)
+          fitTimer = window.setTimeout(() => {
+            fitTimer = null
+            if (!dragging) fitMatrix()
+          }, 200)
         })
         sizeObserver.observe(root)
       }
     }
   }
 
-  const paletteObserver = new MutationObserver(() => readPalette())
+  const paletteObserver = new MutationObserver(() => { readPalette(); resize() })
   paletteObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-550c', 'data-550c-tone'] })
 
   let rightbarSized = false
@@ -454,6 +494,19 @@ function mountDashboard() {
   }
 
   let attachTimer = null
+  const onDragStart = (event) => {
+    const target = event.target
+    if (target instanceof Element && /left:\s*[\d.]+px/.test(target.getAttribute('style') || '')) dragging = true
+  }
+  const onDragEnd = () => {
+    if (!dragging) return
+    dragging = false
+    lastResizeAt = performance.now()
+  }
+  document.addEventListener('pointerdown', onDragStart, true)
+  document.addEventListener('pointerup', onDragEnd, true)
+  document.addEventListener('pointercancel', onDragEnd, true)
+
   const observer = new MutationObserver(() => {
     if (attachTimer !== null) return
     attachTimer = window.setTimeout(() => {

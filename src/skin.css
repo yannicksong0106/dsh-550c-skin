@@ -1686,3 +1686,10 @@ html[data-550c] [data-rightbar-col] [class*='_entry'] {
   max-width: 100% !important;
   box-sizing: border-box !important;
 }
+
+/* layout-exempt: 入口格在纵向 flex 里会被拉伸到整列高度（实测每行 200px），
+   四行占满 867px。这里只锁住"不生长、不压缩"，尺寸由内容决定。 */
+html[data-550c] [data-rightbar-col] [class*='_entryCell'] {
+  flex: 0 0 auto !important;
+  min-height: 0 !important;
+}

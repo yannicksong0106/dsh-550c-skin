@@ -233,8 +233,10 @@ test('every layout exemption is marked and counted', () => {
   //   5. the guide's entry cells, which are laid out at a fixed 380px and overrun
   //      the narrowed sidebar (the overflow painted over the transcript). The
   //      exemption sets width only — no margin, no padding, no height.
+  //   6. the same entry cells again: in the column flex they grow to fill the
+  //      guide (200px rows), so they are pinned to their content height.
   const exempt = [...rules(css)].filter((rule) => rule.exempt)
-  assert.equal(exempt.length, 5, 'expected exactly five marked exemptions')
+  assert.equal(exempt.length, 6, 'expected exactly six marked exemptions')
   const selectors = exempt.map((rule) => rule.selector).join('\n')
   assert.match(selectors, /_placeholder/, 'the cursor exemption must still be present')
   assert.match(selectors, /_triggerEffort/, 'the effort-picker exemption must still be present')
@@ -247,8 +249,9 @@ test('every layout exemption is marked and counted', () => {
     const alignmentOnly = /_guide/.test(rule.selector) && /^[\s\S]*justify-content:/.test(rule.body) && !/\b(width|height|padding|margin|border)\b/.test(rule.body)
     const withoutBoxSizing = rule.body.replace(/box-sizing[^;]*;?/g, '')
     const widthOnly = /_entryCell/.test(rule.selector) && /width:\s*100%/.test(rule.body) && !/\b(margin|padding|border|height)\b/.test(withoutBoxSizing)
+    const flexOnly = /_entryCell/.test(rule.selector) && /flex:\s*0 0 auto/.test(rule.body) && !/\b(width|margin|padding|border)\b/.test(rule.body)
     assert.ok(
-      /::?[a-z-]+/.test(rule.selector) || /display:\s*none/.test(rule.body) || alignmentOnly || widthOnly,
+      /::?[a-z-]+/.test(rule.selector) || /display:\s*none/.test(rule.body) || alignmentOnly || widthOnly || flexOnly,
       'an exempted rule must be a pseudo-element, a display:none rule, or the sidebar alignment exception',
     )
   }
