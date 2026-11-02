@@ -1483,8 +1483,8 @@ html[data-550c] .c-dash-card {
   margin-top: 8px;
   padding: 8px 10px 9px;
   border-radius: 9px;
-  background: linear-gradient(180deg, rgba(232, 160, 32, 0.045), rgba(232, 160, 32, 0.02));
-  box-shadow: inset 0 0 0 1px rgba(232, 160, 32, 0.10);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c-amber) 5%, transparent), color-mix(in srgb, var(--c-amber) 2%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-amber) 10%, transparent);
 }
 
 html[data-550c] .c-dash-card-label {
@@ -1514,14 +1514,14 @@ html[data-550c] .c-dash-name {
 html[data-550c] .c-dash-num {
   margin-left: auto;
   font-size: 10px;
-  color: var(--c-amber-b, var(--c-amber));
+  color: var(--c-amber-b);
   font-variant-numeric: tabular-nums;
 }
 
 html[data-550c] .c-dash-state {
   font-size: 9px;
   letter-spacing: 0.12em;
-  color: var(--c-amber-b, var(--c-amber));
+  color: var(--c-amber-b);
 }
 
 html[data-550c] .c-dash-state[data-tone='bad'] { color: var(--c-red); }
@@ -1550,7 +1550,7 @@ html[data-550c] .c-dash-track {
   flex: 1;
   height: 4px;
   border-radius: 2px;
-  background: rgba(232, 160, 32, 0.10);
+  background: color-mix(in srgb, var(--c-amber) 10%, transparent);
   overflow: hidden;
   position: relative;
 }
@@ -1561,7 +1561,7 @@ html[data-550c] .c-dash-fill {
   top: 0;
   bottom: 0;
   border-radius: 2px;
-  background: linear-gradient(90deg, rgba(232, 160, 32, 0.55), var(--c-amber));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c-amber) 55%, transparent), var(--c-amber));
   transition: width 220ms linear;
 }
 
@@ -1576,7 +1576,7 @@ html[data-550c] .c-dash-matrix {
   overflow: hidden;
 }
 
-html[data-550c] .c-dash-ghost { display: block; color: rgba(232, 160, 32, 0.13); }
+html[data-550c] .c-dash-ghost { display: block; color: color-mix(in srgb, var(--c-amber) 13%, transparent); }
 
 html[data-550c] .c-dash-live {
   position: absolute;
@@ -1586,7 +1586,7 @@ html[data-550c] .c-dash-live {
 }
 
 html[data-550c] .c-dash-live span { color: var(--c-amber); }
-html[data-550c] .c-dash-live span[data-hot='on'] { color: #ff9a3c; }
+html[data-550c] .c-dash-live span[data-hot='on'] { color: var(--c-amber-b); }
 
 html[data-550c] .c-dash-ruler,
 html[data-550c] .c-dash-stat {
@@ -1609,9 +1609,15 @@ html[data-550c] .c-dash-stat { justify-content: flex-start; margin-top: 1px; }
 
    只作用于右栏内容区里的按钮，不碰左栏，也不碰对话区。 */
 
-html[data-550c] [data-rightbar-col] [class*="_tabHostBody"] button,
-html[data-550c] [data-rightbar-col] [class*="_tabHostBody"] a[role='button'],
-html[data-550c] [data-rightbar-col] [class*="_tabHostBody"] [role='button'] {
+/* layout-exempt: 只改对齐，不改任何盒尺寸。仪表在侧边栏顶部，入口必须紧贴它
+   往下排；应用默认把指南页在剩余空间里垂直居中（justify/align: center），
+   仪表一插进来就留出一大片空白，四张卡被推到屏幕底部。 */
+html[data-550c] [data-rightbar-col] [class*='_guide'] {
+  justify-content: flex-start !important;
+  align-items: stretch !important;
+}
+
+html[data-550c] [data-rightbar-col] [class*='tabBody'] :is(button, a, [role='button'], [tabindex], [class*='card']) {
   background: transparent;
   background-image: none;
   border-radius: 6px;
@@ -1621,15 +1627,13 @@ html[data-550c] [data-rightbar-col] [class*="_tabHostBody"] [role='button'] {
   color: var(--c-text);
 }
 
-html[data-550c] [data-rightbar-col] [class*="_tabHostBody"] button:hover,
-html[data-550c] [data-rightbar-col] [class*="_tabHostBody"] [role='button']:hover {
+html[data-550c] [data-rightbar-col] [class*='tabBody'] :is(button, a, [role='button'], [tabindex], [class*='card']):hover {
   background: rgba(232, 160, 32, 0.08);
   box-shadow: inset 2px 0 0 var(--c-amber), inset 0 -1px 0 var(--c-rule-color);
 }
 
 /* 卡片里的说明行：小一号、暗一档，读起来像清单的副行。 */
-html[data-550c] [data-rightbar-col] [class*="_tabHostBody"] button small,
-html[data-550c] [data-rightbar-col] [class*="_tabHostBody"] [role='button'] small {
+html[data-550c] [data-rightbar-col] [class*='tabBody'] :is(button, a, [role='button'], [tabindex], [class*='card']) small {
   color: var(--c-text-faint);
   letter-spacing: 0.02em;
 }

@@ -127,6 +127,22 @@ function mountDashboard() {
     ])
   }
 
+  /** 配色从皮肤 token 读，不写死 —— 纸白主题下写死的琥珀会糊在米色上。 */
+  const palette = { amber: '#e8a020', bright: '#ffd08a' }
+  const hexToRgba = (hex, alpha) => {
+    const value = hex.replace('#', '')
+    const full = value.length === 3 ? value.split('').map((c) => c + c).join('') : value
+    const num = parseInt(full, 16)
+    if (Number.isNaN(num)) return 'rgba(232,160,32,' + alpha + ')'
+    return 'rgba(' + ((num >> 16) & 255) + ',' + ((num >> 8) & 255) + ',' + (num & 255) + ',' + alpha + ')'
+  }
+  const readPalette = () => {
+    const style = getComputedStyle(document.documentElement)
+    palette.amber = style.getPropertyValue('--c-amber').trim() || palette.amber
+    palette.bright = style.getPropertyValue('--c-amber-b').trim() || palette.bright
+  }
+  readPalette()
+
   let ctx2d = null
   let size = 0
   const resize = () => {
@@ -144,13 +160,13 @@ function mountDashboard() {
     const radius = half - size * 0.06
     ctx2d.clearRect(0, 0, size, size)
     const shade = ctx2d.createRadialGradient(half - radius * 0.38, half - radius * 0.38, radius * 0.05, half, half, radius)
-    shade.addColorStop(0, 'rgba(255,208,138,.10)')
-    shade.addColorStop(1, 'rgba(232,160,32,.02)')
+    shade.addColorStop(0, hexToRgba(palette.bright, 0.1))
+    shade.addColorStop(1, hexToRgba(palette.amber, 0.02))
     ctx2d.beginPath()
     ctx2d.arc(half, half, radius, 0, 6.2832)
     ctx2d.fillStyle = shade
     ctx2d.fill()
-    ctx2d.strokeStyle = 'rgba(232,160,32,.22)'
+    ctx2d.strokeStyle = hexToRgba(palette.amber, 0.22)
     ctx2d.lineWidth = Math.max(1, size / 180)
     ctx2d.stroke()
     const theta = ((ms * 0.009) * Math.PI) / 180
@@ -162,7 +178,7 @@ function mountDashboard() {
       const x = half + Math.sin(lon + theta) * Math.cos(lat) * radius
       const y = half - Math.sin(lat) * radius
       ctx2d.globalAlpha = 0.16 + 0.66 * facing
-      ctx2d.fillStyle = facing > 0.62 ? '#ffd08a' : '#e8a020'
+      ctx2d.fillStyle = facing > 0.62 ? palette.bright : palette.amber
       const dot = (size / 180) * (1.5 + 1.7 * facing)
       ctx2d.fillRect(x, y, dot, dot)
     }
@@ -326,6 +342,9 @@ function mountDashboard() {
     }
   }
 
+  const paletteObserver = new MutationObserver(() => readPalette())
+  paletteObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-550c', 'data-550c-tone'] })
+
   const observer = new MutationObserver(() => attach())
   attach()
   observer.observe(document.body, { childList: true, subtree: true })
@@ -338,6 +357,7 @@ function mountDashboard() {
 
   return function stop() {
     observer.disconnect()
+    paletteObserver.disconnect()
     if (pollTimer !== null) window.clearInterval(pollTimer)
     if (raf !== null) window.cancelAnimationFrame(raf)
     for (const node of created) node.remove()
