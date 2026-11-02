@@ -65,6 +65,27 @@ function mountDashboard() {
   /* ── the block itself ─────────────────────────────────────────────────── */
   const root = make('div', 'c-dash')
 
+  /* 550C 字标：和对话框左上角同一套 4×5 单元字形。 */
+  const GLYPHS = {
+    5: ['████', '█···', '███·', '···█', '████'],
+    0: ['·██·', '█··█', '█··█', '█··█', '·██·'],
+    C: ['·███', '█···', '█···', '█···', '·███'],
+  }
+  const mark = make('div', 'c-mark c-dash-mark', root)
+  {
+    const order = ['5', '5', '0', 'C']
+    const rows = Array.from({ length: 5 }, (_, row) => order.map((glyph) => GLYPHS[glyph][row]).join(' '))
+    mark.style.setProperty('--cols', String(rows[0].length))
+    for (const row of rows) {
+      for (const char of row) {
+        const cell = document.createElement('span')
+        cell.className = 'c-cell'
+        if (char === '·') cell.dataset.on = '0'
+        mark.appendChild(cell)
+      }
+    }
+  }
+
   const head = make('div', 'c-dash-head', root)
   make('span', 'c-dash-head-title', head).textContent = 'PANEL / START'
   const clock = make('b', 'c-dash-clock', head)
@@ -332,6 +353,9 @@ function mountDashboard() {
   const attach = () => {
     // 插到面板的**内容区**（tabHostBody），不是 panelBody —— 后者是个 flex 行，
     // 里面还并排放着 panel 的 surface；插在那儿会变成"多出来的一栏"。
+    // 右栏默认是画幅的 45%（一开就吃掉对话区近一半）。这里在它出现后把
+    // 第三道轨道压到契约下限 300px —— 只做"默认"，用户拖过就不再干预。
+    guardRightbar()
     const next = document.querySelector('[data-rightbar-col] [class*="_tabHostBody"]')
       ?? document.querySelector('[data-rightbar-col] [class*="_panelBody"]')
     if (next === null) {
@@ -357,6 +381,34 @@ function mountDashboard() {
   const paletteObserver = new MutationObserver(() => readPalette())
   paletteObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-550c', 'data-550c-tone'] })
 
+  let rightbarResized = false
+  const guardRightbar = () => {
+    if (rightbarResized) return
+    const frame = document.querySelector('[data-slot="root"] > *')
+    if (frame === null) return
+    const style = frame.getAttribute('style') || ''
+    const match = /minmax\(0px,\s*([\d.]+)px\);?\s*$/.exec(style)
+    if (match === null) return
+    const width = parseFloat(match[1])
+    if (!(width > 301)) return
+    frame.setAttribute('style', style.replace(/minmax\(0px,\s*[\d.]+px\);?\s*$/, 'minmax(0px, 300px);'))
+    const viewport = window.innerWidth
+    for (const node of frame.children) {
+      const inline = node.getAttribute('style') || ''
+      const leftMatch = /left:\s*([\d.]+)px/.exec(inline)
+      if (leftMatch === null) continue
+      if (Math.abs(parseFloat(leftMatch[1]) - (viewport - width)) > 2) continue
+      node.setAttribute('style', inline.replace(/left:\s*[\d.]+px/, 'left: ' + (viewport - 300) + 'px'))
+    }
+  }
+  const onRightbarDrag = (event) => {
+    const target = event.target
+    if (target instanceof Element && /left:\s*[\d.]+px/.test(target.getAttribute('style') || '')) {
+      rightbarResized = true
+    }
+  }
+  document.addEventListener('pointerdown', onRightbarDrag, true)
+
   let attachTimer = null
   const observer = new MutationObserver(() => {
     if (attachTimer !== null) return
@@ -379,6 +431,7 @@ function mountDashboard() {
     paletteObserver.disconnect()
     if (attachTimer !== null) window.clearTimeout(attachTimer)
     if (sizeObserver !== null) sizeObserver.disconnect()
+    document.removeEventListener('pointerdown', onRightbarDrag, true)
     if (pollTimer !== null) window.clearInterval(pollTimer)
     if (raf !== null) window.cancelAnimationFrame(raf)
     for (const node of created) node.remove()

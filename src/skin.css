@@ -1610,6 +1610,7 @@ html[data-550c] .c-dash-stat { justify-content: flex-start; margin-top: 1px; }
 html[data-550c] [data-rightbar-col] [class*='_entry'] {
   background: transparent !important;
   background-image: none !important;
+  border-color: transparent !important;
   border-radius: 4px !important;
   background-image: linear-gradient(var(--c-rule-color), var(--c-rule-color)) !important;
   background-repeat: no-repeat !important;
@@ -1645,4 +1646,30 @@ html[data-550c] [data-rightbar-col] [class*='_entry']:hover svg {
 html[data-550c] [data-rightbar-col] [class*='_guide'] {
   justify-content: flex-start !important;
   align-items: stretch !important;
+}
+
+/* layout-exempt: 指南页顶部那块"指南针"插图，仪表接管后它只是装饰，
+   且把入口往下推了 56px。display:none 只作用于这一个装饰块。 */
+html[data-550c] [data-rightbar-col] [class*='_hero'] {
+  display: none !important;
+}
+
+/* 550C 字标（与对话框左上角同一个字形表，4×5 单元）。 */
+html[data-550c] .c-dash-mark {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 17), 3px);
+  gap: 2px;
+  margin: 2px 0 6px;
+  width: max-content;
+}
+
+html[data-550c] .c-dash-mark .c-cell {
+  width: 3px;
+  height: 3px;
+  background: var(--c-amber);
+  opacity: 0.85;
+}
+
+html[data-550c] .c-dash-mark .c-cell[data-on='0'] {
+  background: transparent;
 }

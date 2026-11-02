@@ -227,9 +227,11 @@ test('every layout exemption is marked and counted', () => {
   //      become. The app centres its content in the leftover space; with a
   //      readout block above it that leaves a dead gap and pushes the four
   //      entries to the bottom edge. Two alignment properties, no box sizes,
-  //      confined to that one column.
+  //      confined to that one column;
+  //   4. the guide's decorative hero illustration, which the dashboard replaces.
+  //      Hiding it is what removes the 56px band above the entries.
   const exempt = [...rules(css)].filter((rule) => rule.exempt)
-  assert.equal(exempt.length, 3, 'expected exactly three marked exemptions')
+  assert.equal(exempt.length, 4, 'expected exactly four marked exemptions')
   const selectors = exempt.map((rule) => rule.selector).join('\n')
   assert.match(selectors, /_placeholder/, 'the cursor exemption must still be present')
   assert.match(selectors, /_triggerEffort/, 'the effort-picker exemption must still be present')
