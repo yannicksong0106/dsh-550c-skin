@@ -229,20 +229,26 @@ test('every layout exemption is marked and counted', () => {
   //      entries to the bottom edge. Two alignment properties, no box sizes,
   //      confined to that one column;
   //   4. the guide's decorative hero illustration, which the dashboard replaces.
-  //      Hiding it is what removes the 56px band above the entries.
+  //      Hiding it is what removes the 56px band above the entries;
+  //   5. the guide's entry cells, which are laid out at a fixed 380px and overrun
+  //      the narrowed sidebar (the overflow painted over the transcript). The
+  //      exemption sets width only — no margin, no padding, no height.
   const exempt = [...rules(css)].filter((rule) => rule.exempt)
-  assert.equal(exempt.length, 4, 'expected exactly four marked exemptions')
+  assert.equal(exempt.length, 5, 'expected exactly five marked exemptions')
   const selectors = exempt.map((rule) => rule.selector).join('\n')
   assert.match(selectors, /_placeholder/, 'the cursor exemption must still be present')
   assert.match(selectors, /_triggerEffort/, 'the effort-picker exemption must still be present')
   assert.match(selectors, /_guide/, 'the sidebar guide exemption must still be present')
+  assert.match(selectors, /_entryCell/, 'the entry-width exemption must still be present')
   for (const rule of exempt) {
     // An exemption must be for a pseudo-element, a hidden node, or the single
     // documented alignment exception on the right sidebar — never for a real
     // element that is expected to keep its box.
     const alignmentOnly = /_guide/.test(rule.selector) && /^[\s\S]*justify-content:/.test(rule.body) && !/\b(width|height|padding|margin|border)\b/.test(rule.body)
+    const withoutBoxSizing = rule.body.replace(/box-sizing[^;]*;?/g, '')
+    const widthOnly = /_entryCell/.test(rule.selector) && /width:\s*100%/.test(rule.body) && !/\b(margin|padding|border|height)\b/.test(withoutBoxSizing)
     assert.ok(
-      /::?[a-z-]+/.test(rule.selector) || /display:\s*none/.test(rule.body) || alignmentOnly,
+      /::?[a-z-]+/.test(rule.selector) || /display:\s*none/.test(rule.body) || alignmentOnly || widthOnly,
       'an exempted rule must be a pseudo-element, a display:none rule, or the sidebar alignment exception',
     )
   }

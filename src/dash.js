@@ -74,7 +74,7 @@ function mountDashboard() {
   const mark = make('div', 'c-mark c-dash-mark', root)
   {
     const order = ['5', '5', '0', 'C']
-    const rows = Array.from({ length: 5 }, (_, row) => order.map((glyph) => GLYPHS[glyph][row]).join(' '))
+    const rows = Array.from({ length: 5 }, (_, row) => order.map((glyph) => GLYPHS[glyph][row]).join('  '))
     mark.style.setProperty('--cols', String(rows[0].length))
     for (const row of rows) {
       for (const char of row) {
@@ -353,9 +353,8 @@ function mountDashboard() {
   const attach = () => {
     // 插到面板的**内容区**（tabHostBody），不是 panelBody —— 后者是个 flex 行，
     // 里面还并排放着 panel 的 surface；插在那儿会变成"多出来的一栏"。
-    // 右栏默认是画幅的 45%（一开就吃掉对话区近一半）。这里在它出现后把
-    // 第三道轨道压到契约下限 300px —— 只做"默认"，用户拖过就不再干预。
-    guardRightbar()
+    // 右栏默认是画幅的 45%（一开就吃掉对话区近一半），出现后收一次到 300。
+    sizeRightbar()
     const next = document.querySelector('[data-rightbar-col] [class*="_tabHostBody"]')
       ?? document.querySelector('[data-rightbar-col] [class*="_panelBody"]')
     if (next === null) {
@@ -381,33 +380,67 @@ function mountDashboard() {
   const paletteObserver = new MutationObserver(() => readPalette())
   paletteObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-550c', 'data-550c-tone'] })
 
-  let rightbarResized = false
-  const guardRightbar = () => {
-    if (rightbarResized) return
+  let rightbarSized = false
+  /**
+   * 把右栏收到 300px —— 走应用自己的拖动通道，而不是锁死网格轨道。
+   *
+   * 上一版直接改 grid-template-columns 的第三道轨道，结果把手也一起锁死了，
+   * 而且轨道只有 300 宽、内容却有固定宽，于是那块内容溢出到对话区上面。
+   * 这里改成派发一次 pointerdown/move/up：应用把它当成用户拖动，写进自己的
+   * 宽度状态，之后想拖多宽都行。
+   */
+  let sizeAttempts = 0
+  let lastWidth = -1
+  const sizeRightbar = () => {
+    if (rightbarSized) return
+    if (sizeAttempts > 12) { rightbarSized = true; return }
     const frame = document.querySelector('[data-slot="root"] > *')
     if (frame === null) return
-    const style = frame.getAttribute('style') || ''
-    const match = /minmax\(0px,\s*([\d.]+)px\);?\s*$/.exec(style)
-    if (match === null) return
-    const width = parseFloat(match[1])
-    if (!(width > 301)) return
-    frame.setAttribute('style', style.replace(/minmax\(0px,\s*[\d.]+px\);?\s*$/, 'minmax(0px, 300px);'))
-    const viewport = window.innerWidth
-    for (const node of frame.children) {
+    const col = document.querySelector('[data-rightbar-col]')
+    if (col === null) return
+    const current = col.getBoundingClientRect().width
+    // 面板关着的时候宽度是 0；刚打开时宽度是一段动画的中间值 —— 两种都不是
+    // "已经够窄"。先等宽度稳定（两次采样一致），再决定要不要收。
+    if (!(current > 0)) {
+      // 面板还没开（宽度 0）：只是等，不算失败次数。
+      window.setTimeout(sizeRightbar, 250)
+      return
+    }
+    if (Math.abs(current - lastWidth) > 1) {
+      // 打开动画进行中：宽度还在变，等它稳定。
+      lastWidth = current
+      sizeAttempts = 0
+      window.setTimeout(sizeRightbar, 250)
+      return
+    }
+    if (sizeAttempts > 8) { rightbarSized = true; return }
+    sizeAttempts = 0
+    if (current <= 310) { rightbarSized = true; return }
+    const handle = Array.prototype.filter.call(frame.children, (node) => {
       const inline = node.getAttribute('style') || ''
-      const leftMatch = /left:\s*([\d.]+)px/.exec(inline)
-      if (leftMatch === null) continue
-      if (Math.abs(parseFloat(leftMatch[1]) - (viewport - width)) > 2) continue
-      node.setAttribute('style', inline.replace(/left:\s*[\d.]+px/, 'left: ' + (viewport - 300) + 'px'))
+      const left = /left:\s*([\d.]+)px/.exec(inline)
+      return left !== null && Math.abs(parseFloat(left[1]) - (window.innerWidth - current)) < 6
+    })[0]
+    if (handle === undefined) {
+      // 面板刚打开时把手可能还没渲染出来 —— 重试几次，别一次失败就放弃。
+      sizeAttempts += 1
+      window.setTimeout(sizeRightbar, 200)
+      return
     }
+    rightbarSized = true
+    const rect = handle.getBoundingClientRect()
+    const startX = rect.left + rect.width / 2
+    // 合成指针不会真的"捕获"，把这三个方法改成空实现，拖拽逻辑才走得下去。
+    handle.setPointerCapture = () => {}
+    handle.hasPointerCapture = () => true
+    handle.releasePointerCapture = () => {}
+    const send = (type, x) => handle.dispatchEvent(new PointerEvent(type, { pointerId: 7, clientX: x, button: 0, bubbles: true }))
+    send('pointerdown', startX)
+    send('pointermove', startX + (current - 300))
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => send('pointerup', startX + (current - 300)))
+    })
   }
-  const onRightbarDrag = (event) => {
-    const target = event.target
-    if (target instanceof Element && /left:\s*[\d.]+px/.test(target.getAttribute('style') || '')) {
-      rightbarResized = true
-    }
-  }
-  document.addEventListener('pointerdown', onRightbarDrag, true)
 
   let attachTimer = null
   const observer = new MutationObserver(() => {
@@ -431,7 +464,6 @@ function mountDashboard() {
     paletteObserver.disconnect()
     if (attachTimer !== null) window.clearTimeout(attachTimer)
     if (sizeObserver !== null) sizeObserver.disconnect()
-    document.removeEventListener('pointerdown', onRightbarDrag, true)
     if (pollTimer !== null) window.clearInterval(pollTimer)
     if (raf !== null) window.cancelAnimationFrame(raf)
     for (const node of created) node.remove()
