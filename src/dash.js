@@ -373,115 +373,67 @@ function mountDashboard() {
   let host = null
   let inserted = false
   let mountTimer = null
+  let openCycle = false
   let sizeObserver = null
   let fitTimer = null
   let lastResizeAt = 0
   let dragging = false
-  const attach = () => {
-    // 插到面板的**内容区**（tabHostBody），不是 panelBody —— 后者是个 flex 行，
-    // 里面还并排放着 panel 的 surface；插在那儿会变成"多出来的一栏"。
-    // 右栏默认是画幅的 45%（一开就吃掉对话区近一半），出现后收一次到 300。
-    sizeRightbar()
-    const next = document.querySelector('[data-rightbar-col] [class*="_tabHostBody"]')
-      ?? document.querySelector('[data-rightbar-col] [class*="_panelBody"]')
-    if (next === null) {
-      if (host !== null) { root.remove(); host = null; inserted = false }
-      return
-    }
-    if (next !== host) {
-      host = next
-      inserted = false
-    }
-    if (!inserted || root.parentElement !== host) {
-      // 面板正在展开时立刻插入，会把首帧绘制压进那段收缩动画里。
-      // 等 260ms（动画结束）再挂，动画期间 DOM 保持轻量。
-      if (!inserted) {
-        if (mountTimer !== null) window.clearTimeout(mountTimer)
-        mountTimer = window.setTimeout(() => {
-          mountTimer = null
-          if (host !== null && root.parentElement !== host) host.insertBefore(root, host.firstChild)
-          inserted = true
-          resize()
-          fitMatrix()
-        }, 260)
-        return
-      }
-      host.insertBefore(root, host.firstChild)
-      inserted = true
-      resize()
-      fitMatrix()
-      if (sizeObserver === null) {
-        sizeObserver = new ResizeObserver(() => {
-          // 开合面板、拖宽度时 ResizeObserver 会连发几十次；每次都改字号等于
-          // 每一帧都重新排版一次点阵，这就是"卡顿收缩动画"的来源。
-          lastResizeAt = performance.now()
-          if (dragging) return
-          if (fitTimer !== null) window.clearTimeout(fitTimer)
-    if (mountTimer !== null) window.clearTimeout(mountTimer)
-          fitTimer = window.setTimeout(() => {
-            fitTimer = null
-            if (!dragging) fitMatrix()
-          }, 200)
-        })
-        sizeObserver.observe(root)
-      }
-    }
-  }
-
-  const paletteObserver = new MutationObserver(() => { readPalette(); resize() })
-  paletteObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-550c', 'data-550c-tone'] })
-
-  let rightbarSized = false
   /**
-   * 把右栏收到 300px —— 走应用自己的拖动通道，而不是锁死网格轨道。
+   * 挂载 / 重挂。
    *
-   * 上一版直接改 grid-template-columns 的第三道轨道，结果把手也一起锁死了，
-   * 而且轨道只有 300 宽、内容却有固定宽，于是那块内容溢出到对话区上面。
-   * 这里改成派发一次 pointerdown/move/up：应用把它当成用户拖动，写进自己的
-   * 宽度状态，之后想拖多宽都行。
+   * 侧边栏关掉时 React 会把整个 tab host 拆掉，我们的节点跟着一起没了；
+   * 再次打开时是**新的** host。所以这里每次都重新定位当前 host：
+   *   1. 找不到 host（面板关着）→ 把自己的节点摘掉，等下次；
+   *   2. host 变了 → 直接插进新 host（不再等 260ms，否则第二次打开会是空的）；
+   *   3. 只有"本次打开的第一次插入"才延后，避开开合动画。
    */
+  /**
+   * 右栏的内容容器。
+   *
+   * 不同版本类名不一样：老版是 _tabHostBody，新版直接是 acoR2W_tabBody。
+   * 这里按"能装内容的那个"依次退让，避免升级一次就整块挂不上。
+   */
+  /**
+   * 把右栏默认收到 300px。
+   *
+   * 不能直接改 grid 轨道（会把拖拽把手一起锁死，内容还会溢出到对话区），
+   * 所以派发一次 pointerdown/move/up，走应用自己的 setRightbar ——
+   * 之后用户想拖多宽都行。
+   */
+  let rightbarSized = false
   let sizeAttempts = 0
   let lastWidth = -1
   const sizeRightbar = () => {
     if (rightbarSized) return
-    if (sizeAttempts > 12) { rightbarSized = true; return }
     const frame = document.querySelector('[data-slot="root"] > *')
     if (frame === null) return
     const col = document.querySelector('[data-rightbar-col]')
     if (col === null) return
     const current = col.getBoundingClientRect().width
-    // 面板关着的时候宽度是 0；刚打开时宽度是一段动画的中间值 —— 两种都不是
-    // "已经够窄"。先等宽度稳定（两次采样一致），再决定要不要收。
     if (!(current > 0)) {
-      // 面板还没开（宽度 0）：只是等，不算失败次数。
       window.setTimeout(sizeRightbar, 250)
       return
     }
     if (Math.abs(current - lastWidth) > 1) {
-      // 打开动画进行中：宽度还在变，等它稳定。
       lastWidth = current
-      sizeAttempts = 0
       window.setTimeout(sizeRightbar, 250)
       return
     }
-    if (sizeAttempts > 8) { rightbarSized = true; return }
-    sizeAttempts = 0
     if (current <= 310) { rightbarSized = true; return }
+    if (sizeAttempts > 8) { rightbarSized = true; return }
     const handle = Array.prototype.filter.call(frame.children, (node) => {
       const inline = node.getAttribute('style') || ''
       const left = /left:\s*([\d.]+)px/.exec(inline)
       return left !== null && Math.abs(parseFloat(left[1]) - (window.innerWidth - current)) < 6
     })[0]
     if (handle === undefined) {
-      // 面板刚打开时把手可能还没渲染出来 —— 重试几次，别一次失败就放弃。
       sizeAttempts += 1
-      window.setTimeout(sizeRightbar, 200)
+      window.setTimeout(sizeRightbar, 250)
       return
     }
     rightbarSized = true
     const rect = handle.getBoundingClientRect()
     const startX = rect.left + rect.width / 2
-    // 合成指针不会真的"捕获"，把这三个方法改成空实现，拖拽逻辑才走得下去。
     handle.setPointerCapture = () => {}
     handle.hasPointerCapture = () => true
     handle.releasePointerCapture = () => {}
@@ -493,19 +445,54 @@ function mountDashboard() {
     })
   }
 
-  let attachTimer = null
-  const onDragStart = (event) => {
-    const target = event.target
-    if (target instanceof Element && /left:\s*[\d.]+px/.test(target.getAttribute('style') || '')) dragging = true
+  const findHost = () => {
+    const panel = document.querySelector('[data-rightbar-col]')
+    if (panel === null) return null
+    // 只要 tabBody：panelBody 是包着整个面板的表层，把仪表插在那儿会变成
+    // "面板旁边多出来的一栏"（上一版就是这个错）。没有就等下一轮。
+    return panel.querySelector('[class*="tabBody"]') ?? panel.querySelector('[class*="_tabHostBody"]') ?? null
   }
-  const onDragEnd = () => {
-    if (!dragging) return
-    dragging = false
-    lastResizeAt = performance.now()
+
+  const insertNow = () => {
+    const live = findHost()
+    if (live === null) return
+    live.insertBefore(root, live.firstChild)
+    host = live
+    inserted = true
   }
-  document.addEventListener('pointerdown', onDragStart, true)
-  document.addEventListener('pointerup', onDragEnd, true)
-  document.addEventListener('pointercancel', onDragEnd, true)
+
+  const attach = () => {
+    // 右栏一出现就收一次宽度（默认是画幅 45%）。
+    sizeRightbar()
+    const next = findHost()
+    if (next === null) {
+      // 面板关着：把自己的节点摘掉，避免关闭动画里还挂在对话区上。
+      if (root.parentElement !== null) root.remove()
+      host = null
+      inserted = false
+      openCycle = false
+      return
+    }
+    if (root.parentElement === next) {
+      host = next
+      inserted = true
+      openCycle = true
+      return
+    }
+    if (!openCycle) {
+      // 本次打开的第一次挂载：延后到开合动画之后，且**只排一次**队列，
+      // 否则连续 mutation 会把定时器一次次重置，永远插不进去（第二次打开为空）。
+      openCycle = true
+      if (mountTimer === null) {
+        mountTimer = window.setTimeout(() => {
+          mountTimer = null
+          insertNow()
+        }, 240)
+      }
+      return
+    }
+    insertNow()
+  }
 
   const observer = new MutationObserver(() => {
     if (attachTimer !== null) return
@@ -515,7 +502,13 @@ function mountDashboard() {
     }, 200)
   })
   attach()
-  observer.observe(document.body, { childList: true, subtree: true })
+  // MutationObserver 在这个版本的应用里收不到右栏的开合（body 上确实有
+  // mutation，回调却不触发），所以再挂一条低频兜底：只要自己的节点不在
+  // 面板里就重试一次。500ms 一次、只做两个 querySelector，代价可以忽略。
+  observer.observe(document.documentElement, { childList: true, subtree: true })
+  const attachTick = window.setInterval(() => {
+    if (!root.isConnected) attach()
+  }, 500)
 
   resize()
   renderState()
@@ -530,6 +523,7 @@ function mountDashboard() {
     if (fitTimer !== null) window.clearTimeout(fitTimer)
     if (sizeObserver !== null) sizeObserver.disconnect()
     if (pollTimer !== null) window.clearInterval(pollTimer)
+    if (attachTick !== null) window.clearInterval(attachTick)
     if (raf !== null) window.cancelAnimationFrame(raf)
     for (const node of created) node.remove()
     root.remove()

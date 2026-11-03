@@ -1694,3 +1694,8 @@ html[data-550c] [data-rightbar-col] [class*='_entryCell'] {
   flex: 0 0 auto !important;
   min-height: 0 !important;
 }
+
+/* 侧边栏收起动画期间：内容会缩到 0 宽，块会溢到对话区右上角。 */
+html[data-550c] .c-dash[data-collapsed='1'] {
+  visibility: hidden;
+}
