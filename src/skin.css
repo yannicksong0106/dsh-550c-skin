@@ -1681,6 +1681,7 @@ html[data-550c] .c-dash-mark .c-cell[data-on='0'] {
 /* layout-exempt: 指南页的入口格子原本是固定宽（380px），比收窄后的侧边栏还宽，
    于是整块内容溢出到对话区上面。这里只把宽度改成"跟随容器"，不改任何间距。 */
 html[data-550c] [data-rightbar-col] [class*='_entryCell'],
+html[data-550c] [data-rightbar-col] [class*='_moreAnchor'],
 html[data-550c] [data-rightbar-col] [class*='_entry'] {
   width: 100% !important;
   max-width: 100% !important;
