@@ -53,6 +53,7 @@ function mountDashboard() {
     rtt: null,
     tps: null,
     cpu: 0,
+    source: 'ticks',
     self: 0,
     cores: [],
     memUsed: 0,
@@ -123,6 +124,7 @@ function mountDashboard() {
 
   const sysCard = make('div', 'c-dash-card', root)
   make('div', 'c-dash-card-label', sysCard).textContent = 'SYSTEM LOAD'
+  const sourceLabel = make('em', 'c-dash-source', sysCard)
   const cpuLine = make('div', 'c-dash-line', sysCard)
   make('b', 'c-dash-name', cpuLine).textContent = 'CPU'
   const cpuTrack = make('span', 'c-dash-track', cpuLine)
@@ -326,6 +328,7 @@ function mountDashboard() {
     }
 
     cpuNum.textContent = Math.round(state.cpu) + '%'
+    sourceLabel.textContent = state.source === 'pdh' ? 'PDH · 1s' : 'TICKS'
     appNum.textContent = (state.self ?? 0).toFixed(1) + '%'
     appFill.style.width = Math.max(0, Math.min(100, (state.self ?? 0) * 4)) + '%'
     cpuFill.style.width = Math.max(0, Math.min(100, state.cpu)) + '%'
@@ -347,6 +350,7 @@ function mountDashboard() {
       state.rtt = Math.round(performance.now() - started)
       state.link = 'ESTABLISHED'
       state.cpu = typeof data.cpu.load === 'number' ? data.cpu.load : 0
+      state.source = typeof data.cpu.source === 'string' ? data.cpu.source : 'ticks'
       state.self = typeof data.cpu.self === 'number' ? data.cpu.self : 0
       state.cores = Array.isArray(data.cpu.cores) ? data.cpu.cores : []
       state.threads = data.cpu.count || state.cores.length

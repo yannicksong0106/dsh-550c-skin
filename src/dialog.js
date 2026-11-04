@@ -179,7 +179,14 @@ const EFFORT_NAMES = {
  * @returns a disposer that stops every timer, disconnects the observer and
  *   removes both injected nodes.
  */
+let activeConsole = null
+
 function mountDialogConsole() {
+  // 插件重新激活（宿主重启、设置重放）会再调一次；不做单例就会出现两条控制台。
+  if (activeConsole !== null) {
+    try { activeConsole() } catch { /* 旧实例清理失败不影响新实例 */ }
+    activeConsole = null
+  }
   /* ── the header band ───────────────────────────────────────────────── */
 
   const header = document.createElement('div')
@@ -1034,7 +1041,8 @@ function mountDialogConsole() {
     /* a disposed console has nothing left to report */
   })
 
-  return function stop() {
+  const stop = () => {
+    if (activeConsole === stop) activeConsole = null
     cancelled = true
     window.clearInterval(tpsTimer)
     observer.disconnect()
@@ -1052,4 +1060,7 @@ function mountDialogConsole() {
     }
     void lastChars
   }
+
+  activeConsole = stop
+  return stop
 }

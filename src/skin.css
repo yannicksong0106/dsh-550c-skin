@@ -1480,6 +1480,7 @@ html[data-550c] .c-dash-globe-label { left: 2px; }
 html[data-550c] .c-dash-globe-speed { right: 2px; letter-spacing: 0.1em; }
 
 html[data-550c] .c-dash-card {
+  position: relative;
   margin-top: 10px;
   padding: 10px 11px 11px;
   border-radius: 9px;
@@ -1639,4 +1640,15 @@ html[data-550c] .c-dash-mark .c-cell {
 
 html[data-550c] .c-dash-mark .c-cell[data-on='0'] {
   background: transparent;
+}
+
+html[data-550c] .c-dash-source {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  font-style: normal;
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  color: var(--c-text-faint);
+  opacity: 0.8;
 }
