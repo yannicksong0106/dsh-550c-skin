@@ -578,8 +578,6 @@ function mountDashboard() {
   observer.observe(document.documentElement, { childList: true, subtree: true })
   const attachTick = window.setInterval(() => {
     if (!root.isConnected) attach()
-    const copies = document.querySelectorAll('.c-dash')
-    for (let index = 1; index < copies.length; index += 1) copies[index].remove()
   }, 500)
 
   resize()
@@ -599,9 +597,9 @@ function mountDashboard() {
     if (attachTick !== null) window.clearInterval(attachTick)
     if (raf !== null) window.cancelAnimationFrame(raf)
     for (const node of created) node.remove()
+    // 只摘自己的节点。热重载时新实例可能已经挂上去了，全量清扫会把它的地球
+    // 一起删掉 —— 表现就是"关掉插件再打开，地球消失"。
     root.remove()
-    // 兜底：任何来历不明的重复实例一并清掉。
-    for (const stray of document.querySelectorAll('.c-dash')) stray.remove()
   }
 
   activeDashboard = stop
