@@ -106,6 +106,10 @@ const DEFAULT_PREFS = {
   lightness: '0',
   eye: 'off',
   dash: 'on',
+  // 【右栏仪表 · 分件开关】地球 / 链路 / 系统负载，各自可关。
+  dashGlobe: 'on',
+  dashLink: 'on',
+  dashSystem: 'on',
   builtin: DEFAULT_BUILTIN,
 }
 
@@ -141,6 +145,9 @@ const PREFS_SCHEMA = {
   lightness: { allowed: null, fallback: DEFAULT_PREFS.lightness },
   eye: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.eye },
   dash: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.dash },
+  dashGlobe: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.dashGlobe },
+  dashLink: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.dashLink },
+  dashSystem: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.dashSystem },
   builtin: { allowed: BUILTIN_PREFERENCES, fallback: DEFAULT_PREFS.builtin },
 }
 
@@ -492,6 +499,15 @@ function unwatchVisibility() {
   document.documentElement.removeAttribute(IDLE_ATTR)
 }
 
+/** 把右栏仪表的分件开关交给仪表（它挂载时读一次）。 */
+function setDashParts() {
+  window.__dsh550cDashParts = {
+    globe: prefs.dashGlobe !== 'off',
+    link: prefs.dashLink !== 'off',
+    system: prefs.dashSystem !== 'off',
+  }
+}
+
 function activate(scheme) {
   if (live !== null && live.scheme.id === scheme.id) {
     debug('activate: refresh', scheme.id)
@@ -530,7 +546,7 @@ function activate(scheme) {
     // frame already has the scheme's colours.
     stopMark: prefs.mark === 'on' ? mountDialogConsole() : null,
     // 右栏仪表盘：地球 + 链路 + 逐核占用。右栏关着的时候它什么也不做。
-    stopDash: prefs.dash === 'on' ? mountDashboard() : null,
+    stopDash: prefs.dash === 'on' ? (setDashParts(), mountDashboard()) : null,
   }
 }
 
@@ -732,7 +748,8 @@ function republish() {
     live.stopDash()
     live.stopDash = null
   } else if ((live.stopDash === undefined || live.stopDash === null) && wantsDash) {
-    live.stopDash = mountDashboard()
+    setDashParts()
+	    live.stopDash = mountDashboard()
   }
 
   if (live.stopMark !== null && !wantsMark) {
@@ -1458,6 +1475,26 @@ function DashRow() {
     },
   })
 }
+function DashPartRow({ title, note, field, order }) {
+  const [value, setValue] = React.useState(() => prefs[field])
+  return React.createElement(SegmentRow, {
+    title,
+    note,
+    value,
+    options: [
+      { value: 'on', label: '显示' },
+      { value: 'off', label: '隐藏' },
+    ],
+    onChoose: (next) => {
+      prefs = { ...prefs, [field]: next }
+      writePrefs(prefs)
+      setValue(next)
+      persist()
+      republish()
+    },
+  })
+}
+
 function EyeRow() {
   const [value, setValue] = React.useState(() => prefs.eye)
   return React.createElement(SegmentRow, {
@@ -1507,6 +1544,33 @@ ctx.slots.inject('settings.550c.item', () =>
   )
   ctx.slots.inject('settings.550c.item', () =>
     ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-dash', order: 26 }, DashRow),
+  )
+  ctx.slots.inject('settings.550c.item', () =>
+    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-dash-globe', order: 26.1 }, () =>
+      React.createElement(DashPartRow, {
+        title: '右栏仪表 · 地球',
+        note: '顶部那颗旋转的点云地球。关掉可以省一点电，也省下面这块高度。',
+        field: 'dashGlobe',
+      }),
+    ),
+  )
+  ctx.slots.inject('settings.550c.item', () =>
+    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-dash-link', order: 26.2 }, () =>
+      React.createElement(DashPartRow, {
+        title: '右栏仪表 · 链路',
+        note: 'LINK STATUS 那一块：宿主往返时延和上行状态。',
+        field: 'dashLink',
+      }),
+    ),
+  )
+  ctx.slots.inject('settings.550c.item', () =>
+    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-dash-system', order: 26.3 }, () =>
+      React.createElement(DashPartRow, {
+        title: '右栏仪表 · 系统负载',
+        note: 'CPU / APP / MEM / HEAP 和逐核点阵。',
+        field: 'dashSystem',
+      }),
+    ),
   )
   ctx.slots.inject('settings.550c.item', () =>
     ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-eye', order: 28 }, EyeRow),

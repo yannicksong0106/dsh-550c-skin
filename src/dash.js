@@ -101,6 +101,16 @@ function mountDashboard() {
     }
   }
 
+  /**
+   * 分件开关由 client.js 在挂载前放到 window 上（prefs 变了会重挂）。
+   * 缺省全开，保证单独调用时行为不变。
+   */
+  const parts = window.__dsh550cDashParts ?? { globe: true, link: true, system: true }
+
+  if (!parts.globe) root.dataset.hideGlobe = '1'
+  if (!parts.link) root.dataset.hideLink = '1'
+  if (!parts.system) root.dataset.hideSystem = '1'
+
   const head = make('div', 'c-dash-head', root)
   make('span', 'c-dash-head-title', head).textContent = 'PANEL / START'
   const clock = make('b', 'c-dash-clock', head)
@@ -111,7 +121,7 @@ function mountDashboard() {
   globeLabel.textContent = 'PLANETARY NETWORK'
   const globeSpeed = make('div', 'c-dash-globe-speed', globeBox)
 
-  const linkCard = make('div', 'c-dash-card', root)
+  const linkCard = make('div', 'c-dash-card c-dash-link', root)
   make('div', 'c-dash-card-label', linkCard).textContent = 'LINK STATUS'
   const linkRow = make('div', 'c-dash-line', linkCard)
   make('span', 'c-dash-dot', linkRow)
@@ -127,7 +137,7 @@ function mountDashboard() {
   const upValue = make('span', 'c-dash-num', upRow)
   const upSub = make('div', 'c-dash-sub', linkCard)
 
-  const sysCard = make('div', 'c-dash-card', root)
+  const sysCard = make('div', 'c-dash-card c-dash-sys', root)
   make('div', 'c-dash-card-label', sysCard).textContent = 'SYSTEM LOAD'
   const sourceLabel = make('em', 'c-dash-source', sysCard)
   const cpuLine = make('div', 'c-dash-line', sysCard)

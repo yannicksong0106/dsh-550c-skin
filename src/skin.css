@@ -1652,3 +1652,17 @@ html[data-550c] .c-dash-source {
   color: var(--c-text-faint);
   opacity: 0.8;
 }
+
+/* 右栏仪表的分件开关（设置里的三个「显示/隐藏」） */
+html[data-550c] .c-dash[data-hide-globe='1'] .c-dash-globe,
+html[data-550c] .c-dash[data-hide-globe='1'] .c-dash-globe-label {
+  display: none;
+}
+
+html[data-550c] .c-dash[data-hide-link='1'] .c-dash-link {
+  display: none;
+}
+
+html[data-550c] .c-dash[data-hide-system='1'] .c-dash-sys {
+  display: none;
+}
