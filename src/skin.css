@@ -1601,54 +1601,19 @@ html[data-550c] .c-dash-stat {
 
 html[data-550c] .c-dash-stat { justify-content: flex-start; margin-top: 1px; }
 
-/* ── 16. 右栏指南页：压平成清单 ──────────────────────────────────────────── */
-
-/* 真正的卡片节点是 _entry（不是 button —— 之前选择器没命中，所以看起来没变）。
-   压平：去底色、去大圆角、只留一条发丝底线、等宽字体、图标降饱和。
-   尺寸一律不动（布局契约），只改绘制与排版。 */
-
-html[data-550c] [data-rightbar-col] [class*='_entry'] {
-  background: transparent !important;
-  background-image: none !important;
-  border-color: transparent !important;
-  border-radius: 4px !important;
-  background-image: linear-gradient(var(--c-rule-color), var(--c-rule-color)) !important;
-  background-repeat: no-repeat !important;
-  background-size: 100% 1px !important;
-  background-position: left bottom !important;
-  font-family: var(--c-mono);
-  letter-spacing: 0.03em;
-  color: var(--c-text);
+/* 侧边栏收起动画期间：内容会缩到 0 宽，块会溢到对话区右上角。 */
+html[data-550c] .c-dash[data-collapsed='1'] {
+  visibility: hidden;
 }
 
-html[data-550c] [data-rightbar-col] [class*='_entry']:hover {
-  background-color: color-mix(in srgb, var(--c-amber) 9%, transparent) !important;
-  background-image: linear-gradient(var(--c-amber), var(--c-amber)) !important;
-  background-size: 2px 100%, 100% 1px !important;
-  background-position: left top, left bottom !important;
-}
-
-/* 图标是应用自带的多色 SVG，留着但压低饱和度，别在单色面板里跳出来。 */
-html[data-550c] [data-rightbar-col] [class*='_entry'] svg {
-  filter: grayscale(0.8);
-  opacity: 0.85;
-}
-
-html[data-550c] [data-rightbar-col] [class*='_entry']:hover svg {
-  filter: none;
-  opacity: 1;
-}
-
-/* layout-exempt: 只改对齐，不改任何盒尺寸。仪表在侧边栏顶部，入口必须紧贴它
-   往下排；应用默认把指南页在剩余空间里垂直居中（justify/align: center），
-   仪表一插进来就留出一大片空白、四张卡被推到屏幕底部。
-   上一版这条规则被整段替换文档时误删了，测试立刻抓到 —— 契约在起作用。 */
+/* layout-exempt: 只改纵向对齐，不改任何盒尺寸。仪表在侧边栏顶部，入口必须
+   紧贴它往下排；应用默认把指南页在剩余空间里垂直居中，仪表一插进来就会
+   留出一大片空白、四张卡被推到屏幕底部。 */
 html[data-550c] [data-rightbar-col] [class*='_guide'] {
   justify-content: flex-start !important;
-  align-items: stretch !important;
 }
 
-/* layout-exempt: 指南页顶部那块"指南针"插图，仪表接管后它只是装饰，
+/* layout-exempt: 指南页顶部那块"指南针"插图，仪表接管后它只是重复装饰，
    且把入口往下推了 56px。display:none 只作用于这一个装饰块。 */
 html[data-550c] [data-rightbar-col] [class*='_hero'] {
   display: none !important;
@@ -1656,7 +1621,6 @@ html[data-550c] [data-rightbar-col] [class*='_hero'] {
 
 /* 550C 字标（与对话框左上角同一个字形表，4×5 单元）。 */
 html[data-550c] .c-dash-mark {
-  /* 4×5 单元字：格子 4px、格距 3px —— 3px/2px 时字糊成一团，看不出是"550C"。 */
   --cell: 5px;
   --gap: 3px;
   display: grid;
@@ -1671,31 +1635,8 @@ html[data-550c] .c-dash-mark .c-cell {
   height: var(--cell);
   background: var(--c-amber);
   opacity: 0.9;
-  border-radius: 0.5px;
 }
 
 html[data-550c] .c-dash-mark .c-cell[data-on='0'] {
   background: transparent;
-}
-
-/* layout-exempt: 指南页的入口格子原本是固定宽（380px），比收窄后的侧边栏还宽，
-   于是整块内容溢出到对话区上面。这里只把宽度改成"跟随容器"，不改任何间距。 */
-html[data-550c] [data-rightbar-col] [class*='_entryCell'],
-html[data-550c] [data-rightbar-col] [class*='_moreAnchor'],
-html[data-550c] [data-rightbar-col] [class*='_entry'] {
-  width: 100% !important;
-  max-width: 100% !important;
-  box-sizing: border-box !important;
-}
-
-/* layout-exempt: 入口格在纵向 flex 里会被拉伸到整列高度（实测每行 200px），
-   四行占满 867px。这里只锁住"不生长、不压缩"，尺寸由内容决定。 */
-html[data-550c] [data-rightbar-col] [class*='_entryCell'] {
-  flex: 0 0 auto !important;
-  min-height: 0 !important;
-}
-
-/* 侧边栏收起动画期间：内容会缩到 0 宽，块会溢到对话区右上角。 */
-html[data-550c] .c-dash[data-collapsed='1'] {
-  visibility: hidden;
 }

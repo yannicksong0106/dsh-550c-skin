@@ -43,3 +43,12 @@ test('the host lookup prefers the tab body', () => {
   assert.match(body, /tabBody/, 'findHost must look for the tab body')
   assert.ok(!/panelBody'\]\s*\)\s*\?\?/.test(body), 'findHost must not fall back to the panel body')
 })
+
+test('every dashboard block still has its styles', () => {
+  // 又是同一类事故：整块替换把某段 CSS 连带删掉，页面看起来"就是不对"，
+  // 构建和语法检查都不会报。这里钉住必须存在的选择器。
+  const css = readFileSync(new URL('../src/skin.css', import.meta.url), 'utf8')
+  for (const selector of ['.c-dash-mark', '.c-dash-canvas', '.c-dash-globe', '.c-dash-card', '.c-dash-ghost', '.c-dash-matrix']) {
+    assert.ok(css.includes(selector), selector + ' must keep its styles')
+  }
+})

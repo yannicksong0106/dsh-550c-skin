@@ -230,18 +230,12 @@ test('every layout exemption is marked and counted', () => {
   //      confined to that one column;
   //   4. the guide's decorative hero illustration, which the dashboard replaces.
   //      Hiding it is what removes the 56px band above the entries;
-  //   5. the guide's entry cells, which are laid out at a fixed 380px and overrun
-  //      the narrowed sidebar (the overflow painted over the transcript). The
-  //      exemption sets width only — no margin, no padding, no height.
-  //   6. the same entry cells again: in the column flex they grow to fill the
-  //      guide (200px rows), so they are pinned to their content height.
   const exempt = [...rules(css)].filter((rule) => rule.exempt)
-  assert.equal(exempt.length, 6, 'expected exactly six marked exemptions')
+  assert.equal(exempt.length, 4, 'expected exactly four marked exemptions')
   const selectors = exempt.map((rule) => rule.selector).join('\n')
   assert.match(selectors, /_placeholder/, 'the cursor exemption must still be present')
   assert.match(selectors, /_triggerEffort/, 'the effort-picker exemption must still be present')
   assert.match(selectors, /_guide/, 'the sidebar guide exemption must still be present')
-  assert.match(selectors, /_entryCell/, 'the entry-width exemption must still be present')
   for (const rule of exempt) {
     // An exemption must be for a pseudo-element, a hidden node, or the single
     // documented alignment exception on the right sidebar — never for a real

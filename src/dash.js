@@ -556,7 +556,7 @@ function mountDashboard() {
   resize()
   renderState()
   void poll()
-  pollTimer = window.setInterval(() => { void poll(); renderState() }, 1500)
+  pollTimer = window.setInterval(() => { void poll(); renderState() }, 1000)
   raf = window.requestAnimationFrame(frame)
 
   const stop = () => {
