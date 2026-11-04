@@ -499,6 +499,25 @@ function unwatchVisibility() {
   document.documentElement.removeAttribute(IDLE_ATTR)
 }
 
+/** 把分件开关立刻应用到已经挂着的仪表上（不重挂，避免闪一下）。 */
+function applyDashParts() {
+  setDashParts()
+  const dash = document.querySelector('.c-dash')
+  if (dash === null) return
+  const parts = window.__dsh550cDashParts
+  dash.dataset.hideGlobe = parts.globe ? '0' : '1'
+  dash.dataset.hideLink = parts.link ? '0' : '1'
+  dash.dataset.hideSystem = parts.system ? '0' : '1'
+}
+
+/** 设置行与外部调用共用的入口。 */
+window.__dsh550cSetDashPart = (field, value) => {
+  prefs = { ...prefs, [field]: value }
+  writePrefs(prefs)
+  persist()
+  applyDashParts()
+}
+
 /** 把右栏仪表的分件开关交给仪表（它挂载时读一次）。 */
 function setDashParts() {
   window.__dsh550cDashParts = {
@@ -1475,6 +1494,57 @@ function DashRow() {
     },
   })
 }
+/**
+ * 三块读数挤一行：地球 / 链路 / 系统负载 各自一个开关。
+ * 之前是三条独立设置行，占了大半屏，而且改了不会实时生效。
+ */
+function DashPartsRow() {
+  const [parts, setParts] = React.useState(() => ({
+    globe: prefs.dashGlobe !== 'off',
+    link: prefs.dashLink !== 'off',
+    system: prefs.dashSystem !== 'off',
+  }))
+  const items = [
+    { key: 'globe', field: 'dashGlobe', label: '地球' },
+    { key: 'link', field: 'dashLink', label: '链路' },
+    { key: 'system', field: 'dashSystem', label: '系统' },
+  ]
+  return React.createElement(
+    'div',
+    { className: 'dsh550c-skin-row' },
+    React.createElement(
+      'div',
+      { className: 'dsh550c-skin-row-text' },
+      React.createElement('div', { className: 'dsh550c-skin-row-title' }, '右栏仪表 · 显示内容'),
+      React.createElement('div', { className: 'dsh550c-skin-row-desc' }, '三块读数各自开关，改完立刻生效。'),
+    ),
+    React.createElement(
+      'div',
+      { className: 'dsh550c-skin-row-ctrl' },
+      React.createElement(
+        'div',
+        { className: 'dsh550c-skin-seg' },
+        items.map((item) =>
+          React.createElement(
+            'button',
+            {
+              key: item.key,
+              type: 'button',
+              className: parts[item.key] ? 'on' : '',
+              onClick: () => {
+                const next = parts[item.key] ? 'off' : 'on'
+                setParts({ ...parts, [item.key]: next === 'on' })
+                window.__dsh550cSetDashPart(item.field, next)
+              },
+            },
+            item.label,
+          ),
+        ),
+      ),
+    ),
+  )
+}
+
 function DashPartRow({ title, note, field, order }) {
   const [value, setValue] = React.useState(() => prefs[field])
   return React.createElement(SegmentRow, {
@@ -1546,31 +1616,7 @@ ctx.slots.inject('settings.550c.item', () =>
     ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-dash', order: 26 }, DashRow),
   )
   ctx.slots.inject('settings.550c.item', () =>
-    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-dash-globe', order: 26.1 }, () =>
-      React.createElement(DashPartRow, {
-        title: '右栏仪表 · 地球',
-        note: '顶部那颗旋转的点云地球。关掉可以省一点电，也省下面这块高度。',
-        field: 'dashGlobe',
-      }),
-    ),
-  )
-  ctx.slots.inject('settings.550c.item', () =>
-    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-dash-link', order: 26.2 }, () =>
-      React.createElement(DashPartRow, {
-        title: '右栏仪表 · 链路',
-        note: 'LINK STATUS 那一块：宿主往返时延和上行状态。',
-        field: 'dashLink',
-      }),
-    ),
-  )
-  ctx.slots.inject('settings.550c.item', () =>
-    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-dash-system', order: 26.3 }, () =>
-      React.createElement(DashPartRow, {
-        title: '右栏仪表 · 系统负载',
-        note: 'CPU / APP / MEM / HEAP 和逐核点阵。',
-        field: 'dashSystem',
-      }),
-    ),
+    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-dash-parts', order: 26.5 }, DashPartsRow),
   )
   ctx.slots.inject('settings.550c.item', () =>
     ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-eye', order: 28 }, EyeRow),
