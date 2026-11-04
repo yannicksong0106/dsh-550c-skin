@@ -186,7 +186,7 @@ function mountDashboard() {
   const staticLayer = document.createElement('canvas')
   const resize = () => {
     const rect = canvas.getBoundingClientRect()
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    dpr = Math.min(2, window.devicePixelRatio || 1)
     size = Math.max(1, Math.round(rect.width * dpr))
     canvas.width = size
     canvas.height = size
@@ -366,6 +366,18 @@ function mountDashboard() {
   /* ── animation ────────────────────────────────────────────────────────── */
   let raf = null
   let lastDraw = 0
+  let dpr = 1
+  const syncCanvasSize = () => {
+    const cssWidth = canvas.getBoundingClientRect().width
+    if (!(cssWidth > 24)) return false
+    const wanted = Math.round(cssWidth * dpr)
+    if (Math.abs(canvas.width - wanted) > 2) {
+      resize()
+      lastCanvasWidth = cssWidth
+    }
+    return size > 2
+  }
+
   const frame = (ms) => {
     raf = window.requestAnimationFrame(frame)
     // 30fps 足够（点云本身是静的），而且侧边栏不可见时完全停手 —— 拖动宽度、
@@ -378,7 +390,8 @@ function mountDashboard() {
     if (dragging) return
     if (ms - lastResizeAt < 320) return
     lastDraw = ms
-    drawGlobe(ms)
+    // 画布尺寸可能因为面板开合、DPR 变化而落后；尺寸不对就先修，再画。
+    if (syncCanvasSize()) drawGlobe(ms)
   }
 
   /* ── mount / re-mount ─────────────────────────────────────────────────── */
@@ -497,7 +510,9 @@ function mountDashboard() {
     if (sizeObserver === null) {
       sizeObserver = new ResizeObserver(() => {
         // 面板收起时宽度趋近 0，内容会溢到对话区 —— 打个标记交给 CSS 隐藏。
-        root.dataset.collapsed = root.clientWidth < 120 ? '1' : '0'
+        // 阈值压到 60：面板展开时是 299，收起动画才会掉到 0；120 太接近，
+        // 布局抖动会让它反复隐藏/显示，看起来就是"闪"。
+        root.dataset.collapsed = root.clientWidth < 60 ? '1' : '0'
         lastResizeAt = performance.now()
         if (dragging) return
         if (fitTimer !== null) window.clearTimeout(fitTimer)
