@@ -27,9 +27,17 @@ test('mounting a dashboard resizes the canvas and fits the matrix', () => {
   assert.match(body, /new ResizeObserver/, 'insertNow must install the size observer')
 })
 
-test('the dashboard is a singleton', () => {
-  assert.match(source, /let activeDashboard = null/, 'there must be a module level instance slot')
-  assert.match(source, /if \(activeDashboard !== null\)/, 'mountDashboard must stop the previous instance')
+test('the dashboard is a singleton across module instances', () => {
+  // 热重载会换一个模块实例，模块级变量管不到旧实例 —— 单例必须挂在 window 上。
+  assert.match(source, /const DASH_SLOT = '__dsh550cDashStop'/, 'the singleton must live on window')
+  assert.match(source, /const previous = window\[DASH_SLOT\]/, 'mountDashboard must stop the previous instance')
+  assert.match(source, /window\[DASH_SLOT\] = stop/, 'the disposer must be published')
+})
+
+test('turning the skin off sweeps the dashboard and the console', () => {
+  const client = readFileSync(new URL('../src/client.js', import.meta.url), 'utf8')
+  assert.match(client, /querySelectorAll\('\.c-dash'\)/, 'deactivate must sweep stray dashboards')
+  assert.match(client, /querySelectorAll\('\.c-console-head'\)/, 'deactivate must sweep stray consoles')
 })
 
 test('no debug leftovers write to the host document', () => {

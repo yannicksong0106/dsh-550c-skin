@@ -179,13 +179,17 @@ const EFFORT_NAMES = {
  * @returns a disposer that stops every timer, disconnects the observer and
  *   removes both injected nodes.
  */
-let activeConsole = null
+const CONSOLE_SLOT = '__dsh550cConsoleStop'
 
 function mountDialogConsole() {
-  // 插件重新激活（宿主重启、设置重放）会再调一次；不做单例就会出现两条控制台。
-  if (activeConsole !== null) {
-    try { activeConsole() } catch { /* 旧实例清理失败不影响新实例 */ }
-    activeConsole = null
+  // 同仪表：单例挂在 window 上，热重载换实例时也能收掉上一条控制台。
+  const previous = window[CONSOLE_SLOT]
+  if (typeof previous === 'function') {
+    try { previous() } catch { /* 旧实例清理失败不影响新实例 */ }
+  }
+  window[CONSOLE_SLOT] = null
+  for (const orphan of document.querySelectorAll('.c-console-head')) {
+    if (orphan.isConnected) orphan.remove()
   }
   /* ── the header band ───────────────────────────────────────────────── */
 
@@ -1042,7 +1046,7 @@ function mountDialogConsole() {
   })
 
   const stop = () => {
-    if (activeConsole === stop) activeConsole = null
+    if (window[CONSOLE_SLOT] === stop) window[CONSOLE_SLOT] = null
     cancelled = true
     window.clearInterval(tpsTimer)
     observer.disconnect()
@@ -1061,6 +1065,6 @@ function mountDialogConsole() {
     void lastChars
   }
 
-  activeConsole = stop
+  window[CONSOLE_SLOT] = stop
   return stop
 }

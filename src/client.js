@@ -659,6 +659,16 @@ function deactivate() {
   if (previous.stopPanel !== null) previous.stopPanel()
   if (previous.stopMark !== null) previous.stopMark()
   if (previous.stopDash !== null) previous.stopDash()
+  // 兜底清理：热重载、状态重放、或者上一版留下的孤儿节点都不会自己走。
+  // 关掉皮肤时这几行必须把侧边栏恢复成原样 —— 之前这里只停了"自己那一个"，
+  // 结果关掉之后还留着两份仪表。
+  if (typeof window.__dsh550cDashStop === 'function') {
+    try { window.__dsh550cDashStop() } catch (error) { /* 已失效的实例 */ }
+  }
+  window.__dsh550cDashStop = null
+  window.__dsh550cConsoleStop = null
+  for (const orphan of document.querySelectorAll('.c-dash')) orphan.remove()
+  for (const orphan of document.querySelectorAll('.c-console-head')) orphan.remove()
   // Everything below is shared document state. During a live reload this teardown
   // can run AFTER the replacement instance has claimed it, and stripping it then
   // is what made the palette vanish while the newer instance's decorations stayed
