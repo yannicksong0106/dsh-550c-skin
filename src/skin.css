@@ -1666,3 +1666,13 @@ html[data-550c] .c-dash[data-hide-link='1'] .c-dash-link {
 html[data-550c] .c-dash[data-hide-system='1'] .c-dash-sys {
   display: none;
 }
+
+/* 侧边栏切到功能页时：整块读数收起，只留最上面的 550C 字标。
+   用 :not() 排除字标本身，其余子节点一律不显示。 */
+html[data-550c] .c-dash[data-compact='1'] > *:not(.c-dash-mark) {
+  display: none !important;
+}
+
+html[data-550c] .c-dash[data-compact='1'] {
+  margin-bottom: 0;
+}

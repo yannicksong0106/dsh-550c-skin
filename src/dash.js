@@ -91,7 +91,7 @@ function mountDashboard() {
   const mark = make('div', 'c-mark c-dash-mark', root)
   {
     const order = ['5', '5', '0', 'C']
-    const rows = Array.from({ length: 5 }, (_, row) => order.map((glyph) => GLYPHS[glyph][row]).join('  '))
+    const rows = Array.from({ length: 5 }, (_, row) => order.map((glyph) => GLYPHS[glyph][row]).join(' '))
     mark.style.setProperty('--cols', String(rows[0].length))
     for (const row of rows) {
       for (const char of row) {
@@ -549,7 +549,18 @@ function mountDashboard() {
     }
   }
 
+  /**
+   * 侧边栏里点开任何一个功能页时，指南页（_guide）会被替换掉。
+   * 这时候整块读数会压在新页面上、挡住内容，所以只留最上面的 550C 字标。
+   */
+  const syncCompact = () => {
+    const panel = document.querySelector('[data-rightbar-col]')
+    const inGuide = panel !== null && panel.querySelector('[class*="_guide"]') !== null
+    root.dataset.compact = inGuide ? '0' : '1'
+  }
+
   const attach = () => {
+    syncCompact()
     // 关掉开关之后，残留的 500ms 轮询不许再把仪表挂回来。
     if (window.__dsh550cDashEnabled === false) return
     // 被顶替的旧实例也不许再挂：它的轮询如果还活着，就会插出第二份。
@@ -599,6 +610,7 @@ function mountDashboard() {
   // 面板里就重试一次。500ms 一次、只做两个 querySelector，代价可以忽略。
   observer.observe(document.documentElement, { childList: true, subtree: true })
   const attachTick = window.setInterval(() => {
+    syncCompact()
     // 不是当前主人就自我了断，别在这儿反复插节点。
     if (window[DASH_SLOT] !== null && window[DASH_SLOT] !== stop) {
       window.clearInterval(attachTick)
