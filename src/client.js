@@ -499,6 +499,19 @@ function unwatchVisibility() {
   document.documentElement.removeAttribute(IDLE_ATTR)
 }
 
+/** 彻底拆掉右栏仪表：本实例的、历史实例的、以及任何没主人的节点。 */
+function teardownDash() {
+  if (live !== null && typeof live.stopDash === 'function') {
+    try { live.stopDash() } catch (error) { /* 已失效 */ }
+    live.stopDash = null
+  }
+  if (typeof window.__dsh550cDashStop === 'function') {
+    try { window.__dsh550cDashStop() } catch (error) { /* 已失效 */ }
+  }
+  window.__dsh550cDashStop = null
+  for (const node of document.querySelectorAll('.c-dash')) node.remove()
+}
+
 /** 把分件开关立刻应用到已经挂着的仪表上（不重挂，避免闪一下）。 */
 function applyDashParts() {
   setDashParts()
@@ -511,6 +524,13 @@ function applyDashParts() {
 }
 
 /** 设置行与外部调用共用的入口。 */
+window.__dsh550cSetDash = (value) => {
+  prefs = { ...prefs, dash: value }
+  writePrefs(prefs)
+  persist()
+  republish()
+}
+
 window.__dsh550cSetDashPart = (field, value) => {
   prefs = { ...prefs, [field]: value }
   writePrefs(prefs)
@@ -763,12 +783,11 @@ function republish() {
 
   const wantsMark = prefs.mark === 'on'
   const wantsDash = prefs.dash === 'on'
-  if (live.stopDash !== undefined && live.stopDash !== null && !wantsDash) {
-    live.stopDash()
-    live.stopDash = null
-  } else if ((live.stopDash === undefined || live.stopDash === null) && wantsDash) {
+  if (!wantsDash) {
+    teardownDash()
+  } else if (live.stopDash === undefined || live.stopDash === null) {
     setDashParts()
-	    live.stopDash = mountDashboard()
+    live.stopDash = mountDashboard()
   }
 
   if (live.stopMark !== null && !wantsMark) {
@@ -1486,11 +1505,8 @@ function DashRow() {
       { value: 'off', label: '关闭' },
     ],
     onChoose: (next) => {
-      prefs = { ...prefs, dash: next }
-      writePrefs(prefs)
       setValue(next)
-      persist()
-      republish()
+      window.__dsh550cSetDash(next)
     },
   })
 }
