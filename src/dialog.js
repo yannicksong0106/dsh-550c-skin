@@ -127,7 +127,17 @@ const RATE_TICK_MS = 250
  */
 const TPS_FULL_SCALE = 400
 /** Where the app prints its own throughput, next to the turn and step counts. */
-const STATS_SELECTOR = '[data-composer-stats]'
+/**
+ * 应用的统计读数节点。DSH 0.2.2 把它从"一个统计区"改成了"每个读数一个 pill"：
+ * 旧属性 data-composer-stats（复数）不复存在，新的是 data-composer-stat（单数，
+ * 值是 activity / usage 这类名字）。所以按优先级依次试，最后再退回按文案扫。
+ */
+const STATS_SELECTORS = [
+  '[data-composer-stat="activity"]',
+  '[data-composer-stats]',
+  '[data-composer-stat]',
+  '[data-composer-speed]',
+]
 
 /* ── the rheostat ────────────────────────────────────────────────────────── */
 
@@ -465,13 +475,24 @@ function mountDialogConsole() {
   let lastWorking = false
 
   function findStatsNode() {
-    const host = document.querySelector(STATS_SELECTOR)
-    if (host !== null) return host
-    if (Date.now() < nextScanAt) return null
+    if (Date.now() < nextScanAt) {
+      // 缓存窗口内也允许直接命中属性，代价只有一次 querySelector
+      for (const selector of STATS_SELECTORS) {
+        const node = document.querySelector(selector)
+        if (node !== null && node.closest('.c-tps') === null) return node
+      }
+      return null
+    }
     nextScanAt = Date.now() + 1000
-    // 数字和单位可能被拆进两个 span（DSH 0.2.2 起就是这么排的），所以不能只看
-    // 叶子节点：用 textContent 在"包含完整读数的最小节点"上匹配，再取最内层。
+    // 数字和单位可能被拆进不同节点，所以不能只看叶子：在"包含完整读数的最小
+    // 节点"上按 textContent 匹配，再往下取最内层。
     const pattern = /(\d[\d,.]*)\s*(tok\/s|t\/s|tok(?![a-z]))/i
+    for (const selector of STATS_SELECTORS) {
+      for (const node of document.querySelectorAll(selector)) {
+        if (node.closest('.c-tps') !== null) continue
+        if (pattern.test((node.textContent ?? '').trim())) return node
+      }
+    }
     let best = null
     for (const el of document.body.querySelectorAll('span,div,button,li')) {
       if (el.closest('.c-tps') !== null) continue
