@@ -1242,6 +1242,13 @@ function apply(ctx) {
   }
 
   /**
+   * 录制 / 调试钩子：按 id 直接切配色。
+   * id 取值：'off' 或 SCHEMES 里的 id（white / amber / green / cyan / paper）。
+   * 宣传片录制要用它把"点设置 → 换主题"的过程拍下来。
+   */
+  window.__dsh550cSetScheme = (id) => setScheme(id)
+
+  /**
    * THIS PLUGIN'S OWN PAGE IN THE SETTINGS NAV.
    *
    * The rows used to be injected into `settings.general.item`, which is the one

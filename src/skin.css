@@ -337,6 +337,19 @@ html[data-550c] .c-crt {
   overflow: hidden;
 }
 
+/* The same darwin exemption as .c-crt above, for the layers added later.
+   Issue #3: on macOS the window could not be dragged while the skin was on —
+   `html[data-platform=darwin] body > :not(#root)` turns every direct body child
+   into a no-drag rectangle, and these three cover the whole viewport, so they
+   subtract the entire window from the draggable area. `initial` computes to
+   `none`, which takes the layer out of that computation instead of punching a
+   no-drag hole through the whole window. */
+html[data-550c] .c-grid,
+html[data-550c] .c-eye,
+html[data-550c] .c-lift {
+  -webkit-app-region: initial !important;
+}
+
 /* Scanlines: a 3px period at very low alpha. The alpha is load-bearing —
    anything above ~0.2 turns 12px CJK into mush. */
 html[data-550c] .c-crt .c-scan {
@@ -1667,12 +1680,12 @@ html[data-550c] .c-dash[data-hide-system='1'] .c-dash-sys {
   display: none;
 }
 
-/* 侧边栏切到功能页时：整块读数收起，只留最上面的 550C 字标。
-   用 :not() 排除字标本身，其余子节点一律不显示。 */
-html[data-550c] .c-dash[data-compact='1'] > *:not(.c-dash-mark) {
-  display: none !important;
-}
-
+/* 侧边栏切到功能页时：整块仪表退出这一栏 —— 读数、卡片、**连 550C 字标一起**。
+   功能页的空间归页面主人（比如 DrawAI 把 文件/编辑/图层/视图/导出 铺在 tabBody
+   顶上），装饰在那儿没有任何"让得开"的空档：侧栏拖到最小宽度时它的工具条会换行，
+   字标就算只占一行也会被压在里面。
+   早先想"只留字标"，无论是按类名判断还是按几何做命中测试都救不回来 ——
+   撞的不是盒子而是换行后的排版。所以判据只剩一条：不是指南页，就整块不在。 */
 html[data-550c] .c-dash[data-compact='1'] {
-  margin-bottom: 0;
+  display: none !important;
 }

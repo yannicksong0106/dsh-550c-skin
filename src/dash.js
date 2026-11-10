@@ -204,7 +204,12 @@ function mountDashboard() {
   const resize = () => {
     const rect = canvas.getBoundingClientRect()
     dpr = Math.min(2, window.devicePixelRatio || 1)
-    size = Math.max(1, Math.round(rect.width * dpr))
+    const measured = Math.round(rect.width * dpr)
+    // 面板开合、两栏切换、滚动条进出，都会让这一刻量到个位数甚至 0。
+    // 照着一个 0/1px 的测量重烘一次画布，就是"地球直接消失"——而且它不会自愈，
+    // 因为之后宽度不变就没人再来量。所以小于 40 一律沿用上一次的量。
+    if (measured >= 40) size = measured
+    else if (size === 0) size = Math.round(144 * dpr)
     canvas.width = size
     canvas.height = size
     ctx2d = canvas.getContext('2d')
@@ -294,14 +299,27 @@ function mountDashboard() {
   }
 
   /** 点阵铺满面板宽度：48 个字符的宽度反过来定字号。 */
+  let wideOn = false
+  let matrixKey = ''
   const fitMatrix = () => {
     const width = root.clientWidth
     if (width === 0 || state.threads === 0) return
-    const wide = width > 460
+    // 滞回：进入 460、退出 440。
+    // 单一阈值会被"滚动条出现 → 可用宽度少 10px → 掉回一栏 → 高度变化 →
+    // 滚动条消失 → 又够宽了"顶回来，于是两栏/一栏互相触发：侧栏宽度一格一格
+    // 地抖、地球跟着一卡一卡，就是这个环路。
+    const wide = wideOn ? width > 440 : width > 460
+    wideOn = wide
     if (wide) root.dataset.wide = 'on'
     else delete root.dataset.wide
     const perRow = wide ? 16 : 8
-    rebuildMatrix(state.threads, perRow)
+    // 只有"分栏方式/线程数"变了才重建点阵节点；宽度变化只改字号。
+    // 以前每次 resize 都 rebuild，一次拖动能重建几十轮 DOM。
+    const key = perRow + ':' + state.threads
+    if (matrixKey !== key) {
+      matrixKey = key
+      rebuildMatrix(state.threads, perRow)
+    }
     const chars = perRow * CELLS
     // 两栏时点阵在右半栏里，宽度要按**它自己的容器**算，不能按整个仪表算。
     const available = matrix.clientWidth > 20 ? matrix.clientWidth - 4 : width - 26
@@ -417,6 +435,7 @@ function mountDashboard() {
   let mountTimer = null
   let openCycle = false
   let sizeObserver = null
+  let attachTimer = null
   let fitTimer = null
   let lastCanvasWidth = 0
   let lastResizeAt = 0
@@ -506,10 +525,82 @@ function mountDashboard() {
     return panel.querySelector('[class*="tabBody"]') ?? panel.querySelector('[class*="_tabHostBody"]') ?? null
   }
 
+  /**
+   * 让这一栏能滚。
+   *
+   * 指南页原本是"一标题 + 四张门卡"，任何窗口高度都装得下，所以 DSH 那一栏
+   * 根本不滚（overflow 是 hidden/visible）。仪表插进去以后内容高出一大截，
+   * 侧栏又窄又矮的时候，下面的入口卡就被裁掉、够不着 —— 不是难看，是不能用。
+   *
+   * 判据不猜选择器（那套哈希每个版本都不一样），直接量：从指南页往上走，找
+   * **第一个"内容比它自己高、但自己不滚"的盒子**，只给那一个加 overflow-y:auto。
+   * 改过的盒子记在 patched 里，stop() 逐个还原，所以关掉皮肤不留任何内联样式。
+   */
+  const patched = []
+  const SLACK = 64
+  const patchScroll = (el) => {
+    patched.push({
+      el,
+      overflowY: el.style.overflowY,
+      minHeight: el.style.minHeight,
+      gutter: el.style.scrollbarGutter,
+    })
+    el.style.overflowY = 'auto'
+    el.style.minHeight = '0'
+    // 预留滚动条槽：否则"有滚动条 ↔ 没滚动条"会让可用宽度差出十来像素，
+    // 那点差正好够把两栏/一栏的滞回顶穿，就成了抖动。
+    el.style.scrollbarGutter = 'stable'
+  }
+  const restoreScroll = () => {
+    for (const item of patched) {
+      item.el.style.overflowY = item.overflowY
+      item.el.style.minHeight = item.minHeight
+      item.el.style.scrollbarGutter = item.gutter
+    }
+    patched.length = 0
+  }
+  const ensureScrollable = () => {
+    // 拖动中 / 刚变过宽度的 150ms 内：布局还没定，这时候动 overflow 就是
+    // 自己给自己制造二次回流。宁可晚一拍（调用点本身都已在防抖之后）。
+    if (dragging) return
+    if (performance.now() - lastResizeAt < 150) return
+    const panel = document.querySelector('[data-rightbar-col]')
+    if (panel === null) return
+    // 面板开合动画期间宽度逼近 0，这个阶段的测量没有意义。
+    if (panel.clientWidth < 120) return
+    let target = null
+    let el = panel.querySelector('[class*="_guide"]') ?? findHost()
+    while (el !== null && el !== document.body && el !== document.documentElement) {
+      const cs = window.getComputedStyle(el)
+      const scrolls = cs.overflowY === 'auto' || cs.overflowY === 'scroll'
+      if (!scrolls && el.scrollHeight > el.clientHeight + 1) { target = el; break }
+      el = el.parentElement
+    }
+    if (target !== null) {
+      if (patched.length === 1 && patched[0].el === target) return
+      restoreScroll()
+      patchScroll(target)
+      return
+    }
+    // 内容又装得下了才还回去，而且要**空出一大截**才还（滞回）：
+    // 刚好卡在临界点上反复进出，就是那条一环一环的抖动。
+    if (patched.length === 0) return
+    const only = patched[0].el
+    if (only.scrollHeight < only.clientHeight - SLACK) restoreScroll()
+  }
+
   const insertNow = () => {
     if (window.__dsh550cDashEnabled === false) return
     const live = findHost()
     if (live === null) return
+    // 功能页（compact）上根本不进 DOM：既不占位、也不该继续跑采样轮询。
+    // CSS 已经把它藏掉了，但那只是"看不见"——节点留着就会继续算，白烧 CPU。
+    if (root.dataset.compact === '1') {
+      if (root.parentElement !== null) root.remove()
+      host = null
+      inserted = false
+      return
+    }
     live.insertBefore(root, live.firstChild)
     host = live
     inserted = true
@@ -524,6 +615,8 @@ function mountDashboard() {
         resize()
         fitMatrix()
       }
+      // 布局落定之后再判断这一栏装不装得下（量之前必须有一次真正的排版）。
+      ensureScrollable()
     })
     if (sizeObserver === null) {
       sizeObserver = new ResizeObserver(() => {
@@ -531,6 +624,8 @@ function mountDashboard() {
         // 阈值压到 60：面板展开时是 299，收起动画才会掉到 0；120 太接近，
         // 布局抖动会让它反复隐藏/显示，看起来就是"闪"。
         root.dataset.collapsed = root.clientWidth < 60 ? '1' : '0'
+        // 拖动侧栏改变宽度后，别人的工具条会重新换行 —— 撞没撞上要重新量一次。
+        syncCompact()
         lastResizeAt = performance.now()
         if (dragging) return
         if (fitTimer !== null) window.clearTimeout(fitTimer)
@@ -543,6 +638,8 @@ function mountDashboard() {
             resize()
           }
           fitMatrix()
+          // 宽度变了，内容换行/高度跟着变 —— 这一栏还需不需要滚要重新量。
+          ensureScrollable()
         }, 200)
       })
       sizeObserver.observe(root)
@@ -550,8 +647,17 @@ function mountDashboard() {
   }
 
   /**
-   * 侧边栏里点开任何一个功能页时，指南页（_guide）会被替换掉。
-   * 这时候整块读数会压在新页面上、挡住内容，所以只留最上面的 550C 字标。
+   * 侧边栏里点开任何一个功能页时，指南页（_guide）会被替换掉 —— 那一栏就不归我们了。
+   *
+   * 这里只认一条规矩：**不是指南页，就整块退出，连 550C 字标一起**。
+   *
+   * 上一版想"只留字标"，先撞了一次（DrawAI 的工具条铺在 tabBody 顶上，字标正好
+   * 压住 文件/编辑/图层/视图/导出）；改成几何命中测试还是没解决 —— 字标在流里、
+   * 别人的工具条也在流里，量出来"没重叠"，屏幕上却实实在在地叠着，因为撞的不是
+   * 盒子而是换行后的排版。
+   *
+   * 结论：装饰不能靠"猜这里有没有空位"活着。功能页的空间是页面主人的，
+   * 我们连字标都不留 —— 看得见的地方只在指南页、主界面和对话框里。
    */
   const syncCompact = () => {
     const panel = document.querySelector('[data-rightbar-col]')
@@ -611,6 +717,8 @@ function mountDashboard() {
   observer.observe(document.documentElement, { childList: true, subtree: true })
   const attachTick = window.setInterval(() => {
     syncCompact()
+    // 兜底：窗口被拉矮/侧栏被拖窄时可能没有 mutation 可听，这里顺手重量一次。
+    ensureScrollable()
     // 不是当前主人就自我了断，别在这儿反复插节点。
     if (window[DASH_SLOT] !== null && window[DASH_SLOT] !== stop) {
       window.clearInterval(attachTick)
@@ -644,6 +752,8 @@ function mountDashboard() {
     // 只摘自己的节点。热重载时新实例可能已经挂上去了，全量清扫会把它的地球
     // 一起删掉 —— 表现就是"关掉插件再打开，地球消失"。
     root.remove()
+    // 给这一栏加的 overflow 是内联样式，必须还回去，否则关掉皮肤还留着一条滚动条。
+    restoreScroll()
   }
 
   window[DASH_SLOT] = stop
