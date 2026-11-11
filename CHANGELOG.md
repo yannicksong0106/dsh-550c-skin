@@ -2,7 +2,37 @@
 
 本文件记录对外可见的变更。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-**当前状态：`0.1.0-beta.5`，2026-10-28 已发布。** 下面第一节是这次发布的内容。
+**当前状态：`0.1.0-beta.6`，2026-11-11 已发布。** 下面第一节是这次发布的内容。
+
+## [0.1.0-beta.6] - 2026-11-11
+
+回应 issue #3（macOS 窗口拖不动），并跟上 DSH 0.2.x 的 DOM 改名。
+
+### 修复
+
+- **macOS 上开了皮肤就拖不动窗口**（issue #3，@JDI235 报告）。
+  DSH 桌面用 `html[data-platform=darwin] body > :not(#root) { -webkit-app-region: no-drag }`
+  把 body 的直接子节点挖成不可拖区。`.c-crt` 早就带了 `-webkit-app-region: initial`
+  豁免，后加的 `.c-grid` / `.c-eye` / `.c-lift` 三个铺满视口的层漏了同一条 ——
+  皮肤一开，整扇窗口就从可拖区里被减干净。护眼层即使关着也照样挂载（`opacity:0`），
+  所以"护眼关 + 亮度 0"同样拖不动。
+
+  `initial` 的计算值是 `none`（不是 `no-drag`），等于"不参与这个计算"。
+  验证（headless Chromium 复刻 darwin 规则）：补丁前三层 `no-drag`、drag 区 `drag`；
+  补丁后三层 `none`、drag 区仍是 `drag`。
+
+- **对话框上方的 TPS 读数退回估算值**（表头 `~37.1`，应用实际 `209 tok/s`）。
+  DSH 0.2.2 把统计容器从 `data-composer-stats`（复数，一个统计区）改成了
+  `data-composer-stat`（单数，每个 pill 一个），旧选择器查不到，于是退回按字符数估算。
+
+  现在按优先级依次试 `activity` → 旧复数属性 → 任意 `data-composer-stat` →
+  按文案扫（单位兼容 `tok/s`、`T/s`，数字允许千分位）。实机验证：应用状态栏
+  `209 tok/s`，表头读到 `209`，来源标记 `app`（不再带 `~`）。
+
+### 新增
+
+- `window.__dsh550cSetScheme(id)`：按 id 直接切配色，走设置页同一个 `setScheme()`
+  路径，供录制 / 调试使用。
 
 ## [0.1.0-beta.5] - 2026-10-28
 
