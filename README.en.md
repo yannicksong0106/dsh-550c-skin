@@ -24,7 +24,7 @@ Four phosphor schemes, a scan line, a vignette, monospace type and readout rails
 
 ## Features
 
-### 🎨 Four phosphor schemes
+### 🎨 Five phosphor schemes
 
 | Scheme | Feel |
 | --- | --- |
@@ -41,7 +41,24 @@ There is also **off**, which puts DSH's own look back.
 - **Scan line**: a very faint horizontal banding, can be turned off
 - **Vignette**: corners darkened so the middle draws the eye
 - **Monospace**: readouts, serials and code all line up
+- **Eye care**: a faint warm wash over the whole screen, cuts blue light (works on dark and paper alike)
 - **Readout rails**: numbers in the shell are rewritten in console style
+
+### 📊 Right sidebar instrument
+
+The right column becomes a readout panel (each block toggles in settings):
+
+| Block | What it is |
+| --- | --- |
+| **Dot-matrix mark** | The 550C logotype, lit cell by cell |
+| **Point-cloud globe** | 9,500 land points, rotating at 9°/s |
+| **Link status** | LINK ESTABLISHED / latency / host route |
+| **System load** | CPU bar + a 16-core per-core matrix |
+
+CPU comes from the Windows counter `% Processor Utility` — the same source Task
+Manager uses, not `% Processor Time` (which reads 4% on a 16-core box and looks idle).
+
+The panel stops drawing entirely when it is collapsed or the tab is switched away.
 
 ### ⚙️ Settings
 
@@ -64,6 +81,16 @@ The same suite ships a boot intro plugin:
 The two plugins **install independently and have no code dependency**; when both are present, the 550C settings page is owned by boot and the skin only adds its own rows to it.
 
 ---
+
+## Versions
+
+| Version | Date | In one line |
+| --- | --- | --- |
+| **0.1.0-beta.6** | 2026-11-11 | Right sidebar instrument; macOS window-drag and TPS readout fixes |
+| 0.1.0-beta.5 | 2026-10-28 | Brightness slider + paper theme |
+| 0.1.0-beta.4 | 2026-10-26 | Performance release: no more 30% CPU while the skin is on |
+
+Full history in [CHANGELOG.md](CHANGELOG.md).
 
 ## Install
 
