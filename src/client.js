@@ -1637,7 +1637,7 @@ function EyeRow() {
  */
 
 ctx.slots.inject('settings.550c.item', () =>
-  ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-sec-look', order: 8 }, () =>
+  ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-sec-look', order: 10 }, () =>
     React.createElement(SectionRow, { title: '外观' }),
   ),
 )
@@ -1656,7 +1656,7 @@ ctx.slots.inject('settings.550c.item', () =>
 
 ctx.slots.inject('settings.550c.item', () =>
     ctx.slots.register(
-      { name: 'settings.550c.item', id: 'skin-550c', order: 10 },
+      { name: 'settings.550c.item', id: 'skin-550c', order: 11 },
       function ThemeRow() {
         return React.createElement(SkinRow, {
           readTheme: currentScheme,
