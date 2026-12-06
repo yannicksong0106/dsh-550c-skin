@@ -1,6 +1,6 @@
 {
   "name": "dsh-550c-skin",
-  "version": "0.1.0-beta.7",
+  "version": "0.1.0-beta.8",
   "description": "550C 皮肤：把 DeepSeek Harness 的整个界面换成 550C 控制台——四套磷光配色（琥珀/绿/青/白）、扫描线与暗角、等宽字体、机器读数栏，与 dsh-550c-boot 的开机片头同一套视觉。",
   "type": "module",
   "main": "./lib/index.js",
@@ -14,6 +14,7 @@
     "lib",
     "cordis.patch.yml",
     "README.md",
+    "README.en.md",
     "CHANGELOG.md",
     "CREDITS.md",
     "LICENSE",
@@ -87,16 +88,16 @@
       "recommends": [
         "dsh-550c-boot"
       ],
-      "note": "同一套件的两个插件，可各自独立安装。「550C」设置页由 dsh-550c-boot 提供，本插件只往里加外观相关的行；两者没有任何代码依赖。"
+      "note": "同一套件的两个插件，可各自独立安装。「550C」设置页由先加载的一方创建（平等幂等选举），本插件只往 settings.550c.item 里加外观相关的行；两者没有任何代码依赖。"
     }
   },
   "scripts": {
     "build": "node scripts/build.mjs",
     "check": "node --check lib/client.js && node --check lib/index.js",
-    "test": "node scripts/build.mjs && node --test test/*.test.mjs",
+    "test": "node scripts/build.mjs && node --test test/*.test.mjs && node scripts/check-skin-contract.mjs && node scripts/check-release-boundary.mjs",
     "geometry": "node tools/check-geometry.mjs",
-    "verify": "node scripts/build.mjs && node --check lib/client.js && node --check lib/index.js && node --test test/*.test.mjs",
-    "prepublishOnly": "node scripts/build.mjs && node --check lib/client.js && node --check lib/index.js"
+    "verify": "node scripts/build.mjs && node --check lib/client.js && node --check lib/index.js && node --test test/*.test.mjs && node scripts/check-skin-contract.mjs && node scripts/check-release-boundary.mjs",
+    "prepublishOnly": "node scripts/build.mjs && node --check lib/client.js && node --check lib/index.js && node scripts/check-release-boundary.mjs"
   },
   "dependencies": {},
   "dshWorkshop": {

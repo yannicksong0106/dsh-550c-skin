@@ -32,18 +32,43 @@
    opt-out exists because a fully monospaced UI is a strong opinion.
    Font sizes are deliberately NOT touched: changing them would reflow DSH's
    own layout, and this layer does not do that. */
-html[data-550c]:not([data-550c-mono='off']) {
-  --dsw-font-family: var(--c-mono);
-  --ds-font-family-code: var(--c-mono);
+/* The body typeface is a preference; machine surfaces are not. Code, terminal
+   and HUD read the three dedicated public font tokens and therefore remain
+   monospace even when the body is sans. `data-550c-mono` is retained only as a
+   compatibility attribute for older documents and has no styling authority. */
+html[data-550c] {
+  --dsw-font-family: var(--dsh-550c-font-body);
+  --ds-font-family-code: var(--dsh-550c-font-code);
+}
+
+html[data-550c] :where(pre, code, kbd, samp, [class*='_shiki'], [class*='_terminal'], .c-terminal) {
+  font-family: var(--dsh-550c-font-code);
+}
+
+html[data-550c] :where(.c-console-head, .c-console-input, .c-load) {
+  font-family: var(--dsh-550c-font-terminal);
+}
+
+html[data-550c] :where(.c-dash, .c-panel-frame) {
+  font-family: var(--dsh-550c-font-hud);
 }
 
 html[data-550c] {
   -webkit-font-smoothing: antialiased;
+  --c-reading-accent: var(--c-amber-b);
+  --c-editor-wash: 8%;
+  --c-editor-focus-wash: 14%;
+}
+
+html[data-550c][data-550c-tone='light'] {
+  --c-reading-accent: var(--c-amber-d);
+  --c-editor-wash: 5%;
+  --c-editor-focus-wash: 9%;
 }
 
 html[data-550c] ::selection {
-  background: rgba(var(--c-glow-rgb), 0.28);
-  color: var(--c-text);
+  background: var(--dsh-550c-selection-bg);
+  color: var(--dsh-550c-selection-text);
 }
 
 /* DSH's own small labels — section headers, scope triggers, panel seats — take
@@ -98,7 +123,7 @@ html[data-550c] :where(button, [role='button']):hover {
 html[data-550c] :focus-visible {
   outline: 1px solid var(--c-amber);
   outline-offset: 1px;
-  box-shadow: 0 0 12px rgba(var(--c-glow-rgb), 0.35);
+  box-shadow: var(--c-glow-soft);
 }
 
 /* The new-session button is the console's power switch: the accent on its face,
@@ -126,8 +151,17 @@ html[data-550c] :where([class*='_folderActive']) {
    for the eye to trace. The input text sits on the page's own ground, where it
    has all the contrast it needs. */
 html[data-550c] [data-composer-card] {
-  background: radial-gradient(105% 165% at 50% 46%, rgba(var(--c-glow-rgb), 0.07), transparent 72%);
-  box-shadow: none;
+  background: radial-gradient(84% 110% at 50% 32%, color-mix(in srgb, var(--c-amber) var(--c-editor-wash), transparent), transparent 68%);
+  box-shadow: inset 0 -1px color-mix(in srgb, var(--c-amber) 24%, transparent);
+  caret-color: var(--c-amber);
+}
+
+html[data-550c] [data-composer-input] {
+  color: var(--c-text);
+}
+
+html[data-550c] :is([data-composer-input] [class*='_placeholder'], [data-composer-placeholder]) {
+  color: var(--dsw-alias-label-secondary);
 }
 
 /* The composer's own copy follows the same 等宽 switch as everything else.
@@ -136,12 +170,13 @@ html[data-550c] [data-composer-card] {
    seat by two pixels. With the switch off the skin's geometry is byte-identical
    to stock DSH; with it on, the only difference left anywhere is text metrics,
    which is what choosing a different typeface means. */
-html[data-550c]:not([data-550c-mono='off']) [data-composer-input] {
-  font-family: var(--c-mono);
+html[data-550c][data-550c-body-font='mono'] [data-composer-input] {
+  font-family: var(--dsh-550c-font-body);
 }
 
-html[data-550c] [data-composer-card] {
-  caret-color: var(--c-amber);
+html[data-550c] [data-composer-card]:focus-within {
+  background: radial-gradient(84% 110% at 50% 32%, color-mix(in srgb, var(--c-amber) var(--c-editor-focus-wash), transparent), transparent 68%);
+  box-shadow: inset 0 -2px var(--c-amber);
 }
 
 /* A block cursor parked at the end of an EMPTY composer — the one place a caret
@@ -170,16 +205,15 @@ html[data-550c] [data-composer-placeholder]::after {
   animation: c-blink 1.06s steps(1) infinite;
 }
 
-html[data-550c]:not([data-550c-mono='off']) [data-composer-card] :where([class*='_trigger'], [class*='_triggerLabel'], [class*='_modes']) {
-  font-family: var(--c-mono);
+html[data-550c] [data-composer-card] :where([class*='_trigger'], [class*='_triggerLabel'], [class*='_modes']) {
+  font-family: var(--dsh-550c-font-terminal);
   letter-spacing: 0.04em;
 }
 
 /* ── 5. TRANSCRIPT, MARKDOWN, CODE ───────────────────────────────────────── */
 
 html[data-550c] :where([class*='_markdown'], article, [class*='_md']) :where(h1, h2, h3) {
-  color: var(--c-amber-b);
-  text-shadow: var(--c-glow-text);
+  color: var(--c-reading-accent);
   letter-spacing: 0.02em;
 }
 
@@ -189,16 +223,58 @@ html[data-550c] :where([class*='_markdown'], article, [class*='_md']) h2::before
 }
 
 html[data-550c] :where([class*='_markdown'], article, [class*='_md']) a {
-  color: var(--c-amber-b);
-  text-decoration-color: var(--c-amber-d);
+  color: var(--c-reading-accent);
+  text-decoration-color: currentColor;
   text-underline-offset: 2px;
 }
 
-/* Code keeps the app's own shape and separation; it is recoloured, not framed.
-   The ring that used to be drawn round every `pre` is the same accumulation the
-   surfaces section now avoids — a code block is already a different surface. */
+html[data-550c] :where([class*='_markdown'], article, [class*='_md']) :not(pre) > code:not(pre code) {
+  color: var(--c-reading-accent);
+  background-color: var(--dsh-550c-code-bg);
+  box-shadow: inset 0 -1px color-mix(in srgb, var(--c-amber) 24%, transparent);
+}
+
+/* Keep Shiki's per-token colors; only paint the ground and plain code ink. */
 html[data-550c] :where(pre, [class*='_shiki']) {
-  background-color: var(--c-bg-panel);
+  color: var(--dsh-550c-code-text);
+  background-color: var(--dsh-550c-code-bg);
+}
+
+/* Generic, hash-free diff and error surfaces. DSH and Markdown renderers use
+   these ordinary names/attributes; a future build may add another, but this
+   contract never needs its CSS-module hash to match. */
+html[data-550c] :where(
+  [data-diff='add'], [data-diff-type='add'], .diff-add, .addition, ins
+) {
+  background-color: var(--dsh-550c-diff-add-bg);
+  color: var(--dsh-550c-diff-add-text);
+}
+
+html[data-550c] :where(
+  [data-diff='add'], [data-diff-type='add'], .diff-add, .addition
+) {
+  box-shadow: inset 2px 0 0 var(--dsh-550c-diff-add-text);
+}
+
+html[data-550c] :where(
+  [data-diff='del'], [data-diff='delete'], [data-diff-type='del'], .diff-del, .deletion, del
+) {
+  background-color: var(--dsh-550c-diff-del-bg);
+  color: var(--dsh-550c-diff-del-text);
+}
+
+html[data-550c] :where(
+  [data-diff='del'], [data-diff='delete'], [data-diff-type='del'], .diff-del, .deletion
+) {
+  box-shadow: inset 2px 0 0 var(--dsh-550c-diff-del-text);
+}
+
+html[data-550c] :where(
+  [role='alert'], [aria-invalid='true'], [data-error], [data-state='error'], .error, .error-message
+) {
+  color: var(--dsh-550c-error);
+  background-color: var(--dsh-550c-error-bg);
+  box-shadow: inset 2px 0 0 var(--dsh-550c-error);
 }
 
 html[data-550c] :where([class*='_markdown'], article) :where(th, td) {
@@ -206,7 +282,7 @@ html[data-550c] :where([class*='_markdown'], article) :where(th, td) {
 }
 
 html[data-550c] :where([class*='_markdown'], article) th {
-  color: var(--c-amber);
+  color: var(--c-reading-accent);
   letter-spacing: 0.06em;
 }
 
@@ -355,7 +431,7 @@ html[data-550c] .c-lift {
 html[data-550c] .c-crt .c-scan {
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.32) 0 1px, rgba(0, 0, 0, 0) 1px 3px);
+  background: repeating-linear-gradient(180deg, var(--dsh-550c-scanline) 0 1px, rgba(0, 0, 0, 0) 1px 3px);
   opacity: var(--c-scan-strength, 0.5);
 }
 
@@ -820,6 +896,35 @@ html[data-550c] .c-load-cell[data-lit='1'] {
 
 /* The handle: a bright slanted bar sitting on the boundary between lit and dark,
    at the same angle as the blocks so it reads as part of the same surface. */
+html[data-550c] .c-load-detents {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  pointer-events: none;
+}
+
+html[data-550c] .c-load-notch {
+  position: absolute;
+  bottom: 0;
+  width: 2px;
+  height: 3px;
+  transform: translateX(-50%) skewX(-18deg);
+  background: rgba(var(--c-glow-rgb), 0.28);
+  transition: height 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+html[data-550c] .c-load-notch[data-passed='1'] {
+  background: rgba(var(--c-glow-rgb), 0.52);
+}
+
+html[data-550c] .c-load-notch[data-active='1'] {
+  height: 5px;
+  background: var(--c-amber-b);
+  box-shadow: 0 0 6px rgba(var(--c-glow-rgb), 0.85);
+}
+
 html[data-550c] .c-load-thumb {
   position: absolute;
   top: 50%;
@@ -828,8 +933,27 @@ html[data-550c] .c-load-thumb {
   transform: translate(-50%, -50%) skewX(-18deg);
   background: var(--c-amber-b);
   box-shadow: 0 0 10px rgba(var(--c-glow-rgb), 0.9);
-  transition: left 0.12s linear, background 0.3s linear, box-shadow 0.3s linear;
+  transition: background 0.25s linear, box-shadow 0.25s linear, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
+  will-change: left, transform;
+}
+
+html[data-550c] .c-load-track[data-dragging='1'] {
+  cursor: grabbing;
+}
+
+html[data-550c] .c-load-track[data-dragging='1'] .c-load-thumb {
+  width: 4px;
+  height: 21px;
+  box-shadow: 0 0 14px rgba(var(--c-glow-rgb), 1);
+}
+
+html[data-550c] .c-load[data-detent-kick='1'] .c-load-thumb {
+  transform: translate(-50%, -50%) skewX(-18deg) scaleY(1.16);
+}
+
+html[data-550c] .c-load[data-detent-kick='1'] .c-load-now {
+  text-shadow: 0 0 12px currentColor;
 }
 
 html[data-550c] .c-load-track:focus-visible {
@@ -1101,18 +1225,18 @@ html[data-550c] .c-panel-tick {
   transition: opacity 0.2s linear, background 0.2s linear;
 }
 
-/* The row's own hover already tints it; the tick comes up with it, so the row
-   reads as powered rather than merely highlighted. `:focus-within` too, because
-   a keyboard user gets no hover. */
 html[data-550c] [data-row-key^='session:'] {
   position: relative;
 }
 
-html[data-550c] [data-row-key^='session:']:hover .c-panel-tick,
-html[data-550c] [data-row-key^='session:']:focus-within .c-panel-tick {
+html[data-550c] [data-row-key^='session:']:is(:focus-visible, :has(:focus-visible)) {
+  outline: 1px solid var(--c-amber);
+  outline-offset: -2px;
+}
+
+html[data-550c] [data-row-key^='session:']:is(:hover, :focus-visible, :has(:focus-visible)) .c-panel-tick {
   background: var(--c-amber);
   opacity: 1;
-  box-shadow: 0 0 6px rgba(var(--c-glow-rgb), 0.7);
 }
 
 /* The project rows get a hairline rail down the group, so a workspace's sessions
@@ -1131,11 +1255,8 @@ html[data-550c] [data-row-key^='workspace:'] {
 /* A conversation row is a channel, and switching to one is a channel opening.
    The two states say that the way a terminal does:
 
-     hover     the signal breaks up — slices of the accent, the alarm red and the
-               cool cyan tear sideways across the row, twice per loop
-     selected  INVERSE VIDEO: the fill becomes the phosphor and the text becomes
-               the tube's black, which is what a selected line looks like on a
-               console and is impossible to mistake for a hover tint
+     hover     a short burst of interference
+     selected  a solid phosphor edge on a stable tinted surface
 
    NOTHING HERE MOVES THE ROW. The tear is a pseudo-element's
    `background-position`, which is paint; the selection is `background` and
@@ -1143,9 +1264,7 @@ html[data-550c] [data-row-key^='workspace:'] {
    property on a DSH element and is forbidden by this sheet's own contract, and
    it would move the row's hit target as well as its pixels.
 
-   THE GLITCH IS A BURST, NOT A LOOP. Two flashes inside 1.4s, most of the cycle
-   at rest: an effect that runs continuously stops reading as interference and
-   starts reading as noise, and this sidebar is on screen all session. */
+   Interference fires once on hover. Keyboard focus uses the regular focus ring. */
 
 html[data-550c] [data-row-key^='session:']::after {
   content: '';
@@ -1170,96 +1289,69 @@ html[data-550c] [data-row-key^='session:']::after {
   mix-blend-mode: screen;
 }
 
-html[data-550c] [data-row-key^='session:']:hover::after,
-html[data-550c] [data-row-key^='session:']:focus-within::after {
-  animation: c-channel-tear 1.4s steps(1) infinite;
+@media (hover: hover) {
+  html[data-550c] [data-row-key^='session:']:not([aria-selected='true']):hover {
+    background-color: color-mix(in srgb, var(--c-amber) 8%, var(--c-sidebar));
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  html[data-550c] [data-row-key^='session:']:not([aria-selected='true']):hover::after {
+    animation: c-channel-tear 460ms steps(1);
+  }
+}
+
+html[data-550c][data-550c-tone='light'] [data-row-key^='session:']::after {
+  mix-blend-mode: multiply;
+  --c-tear-peak: 0.16;
 }
 
 /* The displacement is the whole effect: each slice jumps to a different x on each
    step, so the row appears to lose horizontal hold for a frame or two. */
 @keyframes c-channel-tear {
   0%,
-  68% {
+  20% {
     opacity: 0;
   }
-  69% {
-    opacity: 1;
+  21% {
+    opacity: var(--c-tear-peak, 0.55);
     background-position: -8px 24%, 11px 58%, -5px 80%;
   }
-  74% {
-    opacity: 0.55;
+  34% {
+    opacity: calc(var(--c-tear-peak, 0.55) * 0.55);
     background-position: 6px 19%, -9px 62%, 7px 76%;
   }
-  79% {
-    opacity: 1;
+  45% {
+    opacity: var(--c-tear-peak, 0.55);
     background-position: -4px 31%, 5px 55%, -11px 83%;
   }
-  84% {
-    opacity: 0.7;
+  56% {
+    opacity: calc(var(--c-tear-peak, 0.55) * 0.7);
     background-position: 9px 26%, -6px 60%, 3px 79%;
   }
-  89% {
-    opacity: 0;
-  }
-  90% {
-    opacity: 0.9;
-    background-position: -11px 21%, 8px 64%, -7px 77%;
-  }
-  95%,
+  67%,
   100% {
     opacity: 0;
   }
 }
 
-/* The chromatic split on the row's own text while the signal is broken. On the
-   text rather than the row, because `text-shadow` cannot escape the glyphs. The
-   offsets are the tear's outer two colours, so on the white screen this reads as
-   a doubled edge rather than as coloured fringing. */
-html[data-550c] [data-row-key^='session:']:hover :where(span),
-html[data-550c] [data-row-key^='session:']:focus-within :where(span) {
-  text-shadow: 1px 0 0 var(--c-glitch-1), -1px 0 0 var(--c-glitch-3);
-}
+/* ── the selected conversation ──────────────────────────────────────────── */
 
-/* ── the selected conversation: inverse video ────────────────────────────── */
-
-/* `aria-selected` is the app's own statement of which row is current — an
-   attribute, so it survives a rebuild, unlike the hashed class beside it. The
-   skin never guesses the selection from a class name.
-
-   THE INVERSION IS THE POINT: the phosphor becomes the paper and the tube's
-   black becomes the ink, which is the one state a console can show that no tint
-   can be confused with. It also costs no new token — the accent is already the
-   brightest thing in every scheme and `bg` is already the darkest. */
+/* Keep the title in high-contrast ink and let the edge carry the selection. */
 html[data-550c] [data-row-key^='session:'][aria-selected='true'] {
-  background: var(--c-amber);
-  color: var(--c-bg);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c-amber) 16%, var(--c-sidebar)), var(--c-sidebar));
+  box-shadow: inset 2px 0 var(--c-amber);
+  color: var(--c-text);
 }
 
-/* Every descendant, because the app colours the title and the icon slot
-   separately and a black fill under pale-grey glyphs is unreadable. The
-   timestamp keeps a little air: it is the least important thing on the row and
-   full-contrast black would make it shout as loudly as the name. */
-html[data-550c] [data-row-key^='session:'][aria-selected='true'] :where(span, svg) {
-  color: var(--c-bg);
+html[data-550c] [data-row-key^='session:'][aria-selected='true'] :where(time) {
+  color: var(--dsw-alias-label-secondary);
 }
 
-html[data-550c] [data-row-key^='session:'][aria-selected='true'] :where(span):last-child {
-  color: color-mix(in srgb, var(--c-bg) 72%, transparent);
-}
-
-/* The tick is on an inverted row too, and in its normal colour it would be
-   invisible against the fill. */
 html[data-550c] [data-row-key^='session:'][aria-selected='true'] .c-panel-tick {
-  background: var(--c-bg);
-  opacity: 0.8;
+  background: var(--c-amber);
+  opacity: 1;
   box-shadow: none;
-}
-
-/* An inverted row is already the loudest thing in the sidebar, so it does not
-   also tear. */
-html[data-550c] [data-row-key^='session:'][aria-selected='true']::after {
-  animation: none;
-  opacity: 0;
 }
 
 /* ── 12. THE INSTRUMENT PANEL: BACKDROP ──────────────────────────────────── */
@@ -1330,6 +1422,7 @@ html[data-550c] .c-grid::before {
   html[data-550c] .c-crt .c-bloom,
   html[data-550c] .c-cursor::after,
   html[data-550c] .c-rec > s,
+  html[data-550c] [data-composer-input] :where([class*='_placeholder'])::after,
   html[data-550c] [data-composer-placeholder]::after,
   html[data-550c] .c-load[data-550c-level='max'] .c-load-now,
   html[data-550c] .c-load-cell[data-lit='1'],
@@ -1344,6 +1437,9 @@ html[data-550c] .c-grid::before {
   }
   html[data-550c] .c-crt .c-flicker {
     display: none;
+  }
+  html[data-550c] .c-panel-tick {
+    transition: none;
   }
 }
 
@@ -1385,7 +1481,8 @@ html[data-550c][data-550c-tone='light'] .c-load-cell[data-lit='1'] {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 2147483000;
+  /* Below the boot splash (2147482000), like the CRT layer. */
+  z-index: 2147481998;
   background: rgba(255, 176, 96, 0.13);
   mix-blend-mode: multiply;
   opacity: 0;
@@ -1402,12 +1499,22 @@ html[data-550c][data-550c-eye='on'] .c-eye {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 2147483001;
+  /* Below the boot splash (2147482000), like the CRT layer. */
+  z-index: 2147481999;
   background: #fff;
   opacity: 0;
   mix-blend-mode: screen;
   transition: opacity 120ms linear;
   will-change: opacity;
+}
+
+/* ── EXTERNAL HOST ARBITRATION ─────────────────────────────────────────────
+   `data-550c-external` is maintained by a MutationObserver in the client half.
+   A foreign `html[data-dsh-skin]` retracts the palette and all decoration; a
+   wallpaper retracts every full-screen layer while leaving the palette ours. */
+html[data-550c][data-550c-external='wallpaper'] :where(.c-crt, .c-grid, .c-eye, .c-lift),
+html[data-550c-external='host'] :where(.c-crt, .c-grid, .c-eye, .c-lift) {
+  display: none !important;
 }
 
 /* ── 15. THE RIGHT SIDEBAR DASHBOARD ────────────────────────────────────── */
@@ -1539,6 +1646,7 @@ html[data-550c] .c-dash-state {
 }
 
 html[data-550c] .c-dash-state[data-tone='bad'] { color: var(--c-red); }
+html[data-550c] .c-dash-state[data-tone='idle'] { color: var(--c-text-dim); }
 
 html[data-550c] .c-dash-dot {
   width: 5px;

@@ -60,3 +60,29 @@ test('every dashboard block still has its styles', () => {
     assert.ok(css.includes(selector), selector + ' must keep its styles')
   }
 })
+
+test('dialog console never calls undefined isWorking and publishes live TPS to rightbar', () => {
+  const dialog = readFileSync(new URL('../src/dialog.js', import.meta.url), 'utf8')
+  assert.ok(!/\bisWorking\s*\(/.test(dialog), 'dialog.js must call hasWorkingMarker(), never undefined isWorking()')
+  assert.match(dialog, /window\.__dsh550cLiveTps\s*=/, 'dialog.js must publish live throughput for the rightbar')
+  assert.match(source, /window\.__dsh550cLiveTps/, 'dash.js must read live throughput published by dialog.js')
+  assert.match(source, /addEventListener\('dsh550c:tps'/, 'dash.js must subscribe to live throughput updates')
+})
+
+test('dashboard guards idle polling and refreshes palette in-place on scheme switch', () => {
+  assert.match(source, /root\.dataset\.hideGlobe === '1'/, 'canvas loop must skip drawing when globe is hidden')
+  assert.match(source, /isDashVisible/, 'dashboard polling must pause when hidden or compact')
+  assert.match(source, /attributeFilter:\s*\['data-550c',\s*'data-550c-tone'\]/, 'dash.js must refresh palette on scheme switches')
+  const client = readFileSync(new URL('../src/client.js', import.meta.url), 'utf8')
+  assert.match(client, /activate: live switch/, 'switching between 550C schemes must refresh in-place without tearing down the dashboard')
+})
+
+test('host defaultState initializes all dashboard part switches and idles metrics sampler', () => {
+  const host = readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
+  const defaults = host.match(/function defaultState\(\)[\s\S]*?\n\}/)
+  assert.ok(defaults !== null, 'defaultState() must exist')
+  for (const key of ['dashGlobe', 'dashLink', 'dashSystem']) {
+    assert.match(defaults[0], new RegExp(key + ":\\s*'on'"), `defaultState() must initialize ${key}`)
+  }
+  assert.match(host, /METRICS_IDLE_SLEEP_MS/, 'host metrics sampler must auto-sleep when nobody is polling')
+})

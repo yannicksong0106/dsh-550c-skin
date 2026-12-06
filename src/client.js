@@ -70,6 +70,10 @@ const ATTR = {
   atmosphere: 'data-550c-scan',
   vignette: 'data-550c-vig',
   mono: 'data-550c-mono',
+  // 正文与机器读数解耦：正文可读 sans/mono，code/terminal/HUD 永远等宽。
+  bodyFont: 'data-550c-body-font',
+  // 外部宿主让位状态；由 MutationObserver 持续同步，不能只读一次。
+  external: 'data-550c-external',
   mark: 'data-550c-mark',
   panel: 'data-550c-panel',
 }
@@ -96,11 +100,14 @@ const TOGGLE_VALUES = ['on', 'off']
  * not another migration of the stored document.)
  */
 const PANEL_VALUES = ['full', 'sidebar', 'grid', 'off']
+const ACTIVE_SCHEME_IDS = SCHEMES.map(({ id }) => id)
 const DEFAULT_PREFS = {
   scheme: 'off',
   atmosphere: 'full',
   panel: 'full',
   mono: 'on',
+  // 新偏好。旧文档没有此字段时按旧 `mono` 迁移；新安装默认正文 sans。
+  bodyFont: 'sans',
   mark: 'on',
   // 【亮度】0 = 原样。四套配色的底色都在 #010101–#04060a，白天确实看不清层次。
   lightness: '0',
@@ -137,10 +144,11 @@ function pickEnum(value, allowed, fallback) {
  * bundle — and `test/palette.test.mjs` pins the two against each other.
  */
 const PREFS_SCHEMA = {
-  scheme: { allowed: ['off'].concat(SCHEMES.map((scheme) => scheme.id)), fallback: DEFAULT_PREFS.scheme },
+  scheme: { allowed: ['off'].concat(ACTIVE_SCHEME_IDS), fallback: DEFAULT_PREFS.scheme },
   atmosphere: { allowed: ATMOSPHERE_VALUES, fallback: DEFAULT_PREFS.atmosphere },
   panel: { allowed: PANEL_VALUES, fallback: DEFAULT_PREFS.panel },
   mono: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.mono },
+  bodyFont: { allowed: BODY_FONTS, fallback: DEFAULT_PREFS.bodyFont },
   mark: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.mark },
   lightness: { allowed: null, fallback: DEFAULT_PREFS.lightness },
   eye: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.eye },
@@ -173,7 +181,29 @@ function normalizePrefs(raw, base) {
     }
     out[name] = pickEnum(raw?.[name], PREFS_SCHEMA[name].allowed, source[name] ?? PREFS_SCHEMA[name].fallback)
   }
+  // If a legacy/dev blob holds an unshipped scheme id, fall back cleanly to its saved classicScheme when valid.
+  if (
+    typeof raw?.scheme === 'string' &&
+    raw.scheme !== '' &&
+    raw.scheme !== 'off' &&
+    !PREFS_SCHEMA.scheme.allowed.includes(raw.scheme)
+  ) {
+    out.scheme = pickEnum(raw?.classicScheme, ACTIVE_SCHEME_IDS, out.scheme)
+  }
+  // 旧文档只有 `mono`：首次读到它时迁移成 bodyFont，之后 UI 只写新字段。
+  // 显式 bodyFont 永远优先，所以迁移不会覆盖用户的新选择。
+  if (raw?.bodyFont === undefined && typeof raw?.mono === 'string') {
+    out.bodyFont = raw.mono === 'on' ? 'mono' : 'sans'
+  }
   return out
+}
+
+function prefsWithScheme(scheme, extra = {}) {
+  return {
+    ...prefs,
+    ...extra,
+    scheme,
+  }
 }
 
 /**
@@ -329,7 +359,7 @@ function atmosphereOn(axis) {
 /** The design tokens this plugin writes on <html> for its own stylesheet. */
 function applySkinTokens(scheme) {
   const root = document.documentElement
-  for (const [name, value] of Object.entries(skinTokensFor(scheme))) root.style.setProperty(name, value)
+  for (const [name, value] of Object.entries(skinTokensFor(scheme, prefs.bodyFont))) root.style.setProperty(name, value)
   // The CRT's two strength knobs live here rather than in the stylesheet so the
   // whole palette, atmosphere included, comes out of one scheme record.
   const light = (scheme.tone ?? 'dark') === 'light'
@@ -338,9 +368,18 @@ function applySkinTokens(scheme) {
   applyLift(scheme)
 }
 
+/** Retract only the stable contract, leaving private values available to a
+ *  suspended skin so it can be restored without rebuilding its scheme. */
+function retractPublicTokens() {
+  const root = document.documentElement
+  for (const name of PUBLIC_TOKEN_NAMES) root.style.removeProperty(name)
+}
+
 function retractSkinTokens(scheme) {
   const root = document.documentElement
-  for (const name of Object.keys(skinTokensFor(scheme))) root.style.removeProperty(name)
+  // Public and private names are both removed. `PUBLIC_TOKEN_NAMES` is the
+  // contract, so closing the skin cannot leave an observable token behind.
+  for (const name of PUBLIC_TOKEN_NAMES.concat(Object.keys(skinTokensFor(scheme)))) root.style.removeProperty(name)
   for (const name of ['--c-scan-strength', '--c-vig-strength']) root.style.removeProperty(name)
 }
 
@@ -390,6 +429,7 @@ function applyEffectAttributes() {
   root.setAttribute(ATTR.atmosphere, atmosphereOn('scan') ? 'on' : 'off')
   root.setAttribute(ATTR.vignette, atmosphereOn('vignette') ? 'on' : 'off')
   root.setAttribute(ATTR.mono, prefs.mono)
+  root.setAttribute(ATTR.bodyFont, prefs.bodyFont)
   root.setAttribute(ATTR.mark, prefs.mark)
   root.setAttribute(ATTR.panel, prefs.panel)
   root.setAttribute(ATTR.eye, prefs.eye)
@@ -400,6 +440,7 @@ function clearEffectAttributes() {
   root.removeAttribute(ATTR.atmosphere)
   root.removeAttribute(ATTR.vignette)
   root.removeAttribute(ATTR.mono)
+  root.removeAttribute(ATTR.bodyFont)
   root.removeAttribute(ATTR.mark)
   root.removeAttribute(ATTR.panel)
   root.removeAttribute(ATTR.eye)
@@ -479,6 +520,120 @@ let themeService = null
  */
 let idleGuard = null
 
+/**
+ * External-host arbitration.
+ *
+ * A foreign `html[data-dsh-skin]` owns the document, and a wallpaper owns every
+ * full-screen layer. Both attributes can be added or removed long after this
+ * module evaluated, so the state is synchronised by an observer instead of a
+ * one-shot read. Suspension retracts the public contract and the host ladder;
+ * restoration re-publishes them without rebuilding the furniture.
+ */
+let externalGuard = null
+const HOST_SKIN_ATTR = 'data-dsh-skin'
+const WALLPAPER_ATTR = 'data-we-wallpaper'
+
+function externalState() {
+  const hostSkin = document.documentElement.getAttribute(HOST_SKIN_ATTR)
+  const foreign = hostSkin !== null && hostSkin !== '550c' && hostSkin !== 'dsh-550c'
+  const wallpaper = document.body !== null && document.body.hasAttribute(WALLPAPER_ATTR)
+  return foreign ? 'host' : wallpaper ? 'wallpaper' : null
+}
+
+function suspendFurniture() {
+  unmountEye()
+  if (live === null) return
+  if (live.stopCrt !== null) { live.stopCrt(); live.stopCrt = null }
+  if (live.stopPanel !== null) { live.stopPanel(); live.stopPanel = null }
+  if (live.stopMark !== null) { live.stopMark(); live.stopMark = null }
+  teardownDash()
+  window.__dsh550cConsoleStop = null
+  for (const orphan of document.querySelectorAll('.c-console-head')) orphan.remove()
+  live.suspended = true
+}
+
+function restoreFurniture(scheme) {
+  if (live === null) return
+  mountEye()
+  applyLift(scheme)
+  live.stopCrt = mountCrt()
+  live.stopPanel =
+    prefs.panel === 'off'
+      ? null
+      : mountPanel({ sidebar: prefs.panel !== 'grid', grid: prefs.panel !== 'sidebar' })
+  live.stopMark = prefs.mark === 'on' ? mountDialogConsole() : null
+  live.stopDash = prefs.dash === 'on' ? (setDashParts(), mountDashboard()) : null
+  live.suspended = false
+}
+
+function setExternalState(state, force) {
+  const root = document.documentElement
+  const previous = root.getAttribute(ATTR.external)
+  // 先判后写：watchExternal 的 MutationObserver 带着 childList+subtree，
+  // 应用里每一次 DOM 插入都会回调到这里。如果每次都无条件写一次 <html> 的属性，
+  // 就会触发整篇文档的样式重算 → 又产生新的 DOM 变动 → 主线程被占死（白屏）。
+  if (previous === state && !force) return
+  if (state === null) root.removeAttribute(ATTR.external)
+  else root.setAttribute(ATTR.external, state)
+  if (live === null) return
+  if (state === 'host') {
+    // A foreign skin owns the palette and viewport. Retract every public and
+    // private token, stylesheet, attribute, dark-mode guard and DOM decoration,
+    // keeping `live.scheme` suspended so yielding back restores cleanly.
+    // Do NOT strip `body[data-ds-dark-theme]`: the foreign skin owns it now.
+    retractPublicTokens()
+    retractSkinTokens(live.scheme)
+    removeLadder()
+    removeSkinStyle()
+    clearEffectAttributes()
+    root.removeAttribute(ATTR.skin)
+    root.removeAttribute(ATTR.tone)
+    releaseDarkMode()
+    suspendFurniture()
+    return
+  }
+  // Wallpaper only suspends full-screen decoration in CSS; the palette remains
+  // ours. Restoring also covers host -> native/wallpaper transitions.
+  const scheme = live.scheme
+  root.setAttribute(ATTR.skin, scheme.id)
+  root.setAttribute(ATTR.tone, scheme.tone ?? 'dark')
+  applySkinTokens(scheme)
+  applyEffectAttributes()
+  ensureSkinStyle()
+  applyLadder(scheme)
+  holdDarkMode(scheme)
+  if (live.suspended) restoreFurniture(scheme)
+}
+
+function syncExternal(force = false) {
+  setExternalState(externalState(), force)
+}
+
+function watchExternal() {
+  if (externalGuard !== null) return
+  // 注意：MutationObserver 会把 (records, observer) 作为实参传进来，
+  // 直接写 `new MutationObserver(syncExternal)` 会让 syncExternal 的 `force`
+  // 收到一个数组（永远真值）—— 于是每次 DOM 变动都强制重刷全套 token，
+  // <html> 上的自定义属性被反复改写 → 整篇样式重算 → 主线程占死、白屏。
+  externalGuard = new MutationObserver(() => syncExternal())
+  // `subtree` is required: body may not exist at first observation, and the
+  // wallpaper attribute is owned by another plugin's DOM lifecycle.
+  externalGuard.observe(document.documentElement, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: [HOST_SKIN_ATTR, WALLPAPER_ATTR],
+  })
+  syncExternal()
+}
+
+function unwatchExternal() {
+  if (externalGuard === null) return
+  externalGuard.disconnect()
+  externalGuard = null
+  document.documentElement.removeAttribute(ATTR.external)
+}
+
 /** 后台暂停：窗口不可见时给 <html> 挂标记，CSS 负责暂停动画。 */
 function watchVisibility() {
   if (idleGuard !== null) return
@@ -529,6 +684,7 @@ window.__dsh550cSetDash = (value) => {
   writePrefs(prefs)
   persist()
   republish()
+  try { window.dispatchEvent(new CustomEvent('dsh550c:dash-change', { detail: value })) } catch { /* ignore */ }
 }
 
 window.__dsh550cSetDashPart = (field, value) => {
@@ -550,36 +706,73 @@ function setDashParts() {
 function activate(scheme) {
   if (live !== null && live.scheme.id === scheme.id) {
     debug('activate: refresh', scheme.id)
+    if (live.suspended || externalState() === 'host') {
+      syncExternal(true)
+      return
+    }
     applySkinTokens(scheme)
     applyLadder(scheme)
     // Idempotent: re-asserts the marker and only installs the guard if it is
     // missing, so a refresh cannot leave dark mode unheld.
     holdDarkMode(scheme)
+    syncExternal(true)
+    return
+  }
+  // 550C 五色互切：原地刷新 token / 阶梯表 / 亮暗模式，
+  // 不拆重挂右栏仪表与对话框控制台，避免闪烁。
+  if (live !== null) {
+    debug('activate: live switch', live.scheme.id, '->', scheme.id)
+    live.scheme = scheme
+    if (live.suspended || externalState() === 'host') {
+      syncExternal(true)
+      return
+    }
+    const root = document.documentElement
+    root.setAttribute(ATTR.skin, scheme.id)
+    root.setAttribute(ATTR.tone, scheme.tone ?? 'dark')
+    root.setAttribute(OWNER_ATTR, INSTANCE_ID)
+    applySkinTokens(scheme)
+    applyEffectAttributes()
+    applyLadder(scheme)
+    holdDarkMode(scheme)
+    syncExternal(true)
     return
   }
   debug('activate', scheme.id)
   deactivate()
 
   const root = document.documentElement
+  if (externalState() === 'host') {
+    root.setAttribute(OWNER_ATTR, INSTANCE_ID)
+    live = { scheme: scheme, stopCrt: null, stopPanel: null, stopMark: null, stopDash: null, suspended: true }
+    watchVisibility()
+    watchExternal()
+    syncExternal(true)
+    return
+  }
   root.setAttribute(ATTR.skin, scheme.id)
   root.setAttribute(ATTR.tone, scheme.tone ?? 'dark')
   // Claim the shared state. A stale teardown from an earlier module instance
   // checks this and leaves everything below alone.
   root.setAttribute(OWNER_ATTR, INSTANCE_ID)
+  mountEye()
   applySkinTokens(scheme)
   applyEffectAttributes()
   ensureSkinStyle()
   applyLadder(scheme)
   holdDarkMode(scheme)
 
-  mountEye()
   live = {
     scheme: scheme,
+    suspended: false,
     stopCrt: mountCrt(),
     // The sidebar's dressing and the console backdrop. Mounted after the tokens
     // so their first painted frame already has the scheme's colours, and after
     // the CRT layer so the atmosphere reads as being in front of the grid.
-    stopPanel: mountPanel({ sidebar: prefs.panel !== 'off' && prefs.panel !== 'grid', grid: prefs.panel !== 'off' && prefs.panel !== 'sidebar' }),
+    stopPanel:
+      prefs.panel === 'off'
+        ? null
+        : mountPanel({ sidebar: prefs.panel !== 'grid', grid: prefs.panel !== 'sidebar' }),
     // The dialog mark writes itself out inside the composer and then stays as a
     // standing READY readout. Mounted after the tokens so its first painted
     // frame already has the scheme's colours.
@@ -587,6 +780,9 @@ function activate(scheme) {
     // 右栏仪表盘：地球 + 链路 + 逐核占用。右栏关着的时候它什么也不做。
     stopDash: prefs.dash === 'on' ? (setDashParts(), mountDashboard()) : null,
   }
+  watchVisibility()
+  watchExternal()
+  syncExternal(true)
 }
 
 /**
@@ -733,6 +929,8 @@ function deactivate() {
     debug('deactivate: a newer instance owns the screen, shared state left alone')
     return
   }
+  unwatchVisibility()
+  unwatchExternal()
   removeSkinStyle()
   clearEffectAttributes()
   retractSkinTokens(previous.scheme)
@@ -775,6 +973,10 @@ function syncSkin() {
  */
 function republish() {
   if (live === null) return
+  if (live.suspended || externalState() === 'host') {
+    syncExternal(true)
+    return
+  }
   applyEffectAttributes()
   // 亮度是"配色之上的一层"，改了必须把 token 和 ladder 一起重写：
   // 只改其中一个，会让 <html> 的行内变量和 body 的阶梯表各说各话。
@@ -804,6 +1006,9 @@ function republish() {
     prefs.panel === 'off'
       ? null
       : mountPanel({ sidebar: prefs.panel !== 'grid', grid: prefs.panel !== 'sidebar' })
+  // A preference publish may have re-painted while a foreign host still owns
+  // the document; arbitration always has the final word.
+  syncExternal(true)
 }
 
 /* ── settings rows ───────────────────────────────────────────────────────── */
@@ -811,12 +1016,15 @@ function republish() {
 /** Row chrome, in DSH tokens so it matches whichever theme is active. */
 const ROW_CSS = `
 .dsh550c-skin-section{display:flex;flex-direction:column;width:100%}
-.dsh550c-skin-row{display:flex;align-items:center;gap:16px;padding:12px 0;flex-wrap:wrap;border-bottom:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.28))}
+.dsh550c-skin-row{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:12px 0;flex-wrap:wrap;border-bottom:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.14))}
 .dsh550c-skin-section [data-slot]>:last-child>.dsh550c-skin-row{border-bottom:none}
 .dsh550c-skin-row-text{flex:1;min-width:220px}
-.dsh550c-skin-row-title{font-size:13px;line-height:1.5;color:var(--dsw-alias-label-primary,#191919)}
-.dsh550c-skin-row-desc{margin-top:2px;font-size:11.5px;line-height:1.5;color:var(--dsw-alias-label-secondary,#666)}
-.dsh550c-skin-row-ctrl{display:flex;align-items:center;gap:8px}
+.dsh550c-skin-row-title{font-size:13.5px;font-weight:500;line-height:1.45;color:var(--dsw-alias-label-primary,#191919)}
+.dsh550c-skin-row-desc{margin-top:3px;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary,#666)}
+.dsh550c-skin-row-ctrl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dsh550c-skin-btn{border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.35));background:transparent;color:var(--dsw-alias-label-primary,#191919);font-family:inherit;font-size:12.5px;line-height:1.4;padding:5px 14px;border-radius:999px;cursor:pointer;transition:background .12s ease}
+.dsh550c-skin-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14))}
+.dsh550c-skin-btn[disabled]{opacity:.55;cursor:default}
 .dsh550c-skin-seg{display:inline-flex;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.35));border-radius:3px;overflow:hidden}
 .dsh550c-skin-seg button{border:0;background:transparent;color:var(--dsw-alias-label-secondary,#666);font-family:inherit;font-size:12.5px;line-height:1.4;padding:5px 12px;cursor:pointer}
 .dsh550c-skin-seg button+button{border-left:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.35))}
@@ -846,7 +1054,8 @@ function ensureRowStyle() {
   if (document.getElementById(ROW_STYLE_ID) !== null) return
   const style = document.createElement('style')
   style.id = ROW_STYLE_ID
-  style.textContent = ROW_CSS
+  // 页壳样式来自 src/page-contract.js（与 boot 逐字相同），拼在行样式后面。
+  style.textContent = ROW_CSS + '\n' + PANEL_SHELL_CSS
   document.head.appendChild(style)
 }
 
@@ -882,7 +1091,7 @@ function SegmentRow(props) {
       { className: 'dsh550c-skin-row-ctrl' },
       React.createElement(
         'div',
-        { className: 'dsh550c-skin-seg' },
+        { className: 'dsh550c-skin-seg', role: 'group', 'aria-label': props.title },
         props.options.map((option) =>
           React.createElement(
             'button',
@@ -890,6 +1099,7 @@ function SegmentRow(props) {
               key: option.value,
               type: 'button',
               className: props.value === option.value ? 'on' : '',
+              'aria-pressed': props.value === option.value,
               onClick: () => props.onChoose(option.value),
             },
             option.label,
@@ -917,17 +1127,17 @@ function SkinRow(props) {
   }, [])
 
   const options = [{ value: 'off', label: '关闭' }].concat(
-    SCHEMES.map((scheme) => ({ value: scheme.id, label: scheme.label })),
+    SCHEMES.map(({ id, label }) => ({ value: id, label })),
   )
 
   return React.createElement(SegmentRow, {
     title: '550C 皮肤',
-    note: '把 DSH 换成 550C 控制台配色：磷光四色、扫描线与暗角、等宽字体、方块光标。只改外观，不改 DSH 的布局。关闭即回到 DSH 深色主题。',
+    note: '把 DSH 换成 550C 控制台配色：四套磷光色（白/琥珀/绿/青）与纸白白天模式，只改外观，不改布局。关闭即回到 DSH 默认主题。',
     value: current,
-    options: options,
+    options,
     onChoose: (value) => {
       props.choose(value)
-      setCurrent(value)
+      setCurrent(props.readTheme())
     },
   })
 }
@@ -1002,10 +1212,10 @@ function PanelRow() {
    谁注册这个页面谁就要渲染它，否则 boot 让位时筛选条会跟着消失。
    以后新增启动动画：这里和 boot 的 PANEL_TABS 都要加一项。 */
 
-/** The furniture row: the corner mark, and whether the UI goes monospace. */
+/** The furniture row: the corner mark, and whether body copy uses sans or monospace. */
 function FurnitureRow() {
   const [mark, setMark] = React.useState(() => prefs.mark)
-  const [mono, setMono] = React.useState(() => prefs.mono)
+  const [bodyFont, setBodyFont] = React.useState(() => prefs.bodyFont)
   const choose = (key, next, setter) => {
     prefs = { ...prefs, [key]: next }
     writePrefs(prefs)
@@ -1025,7 +1235,7 @@ function FurnitureRow() {
       React.createElement(
         'div',
         { className: 'dsh550c-skin-row-desc' },
-        '对话框里的 550C 标志：像素字逐格写出，再逐字打出开机那两行，跑完留在输入框中间当状态读数。等宽套用动画那套 Cascadia Mono + 新宋体。',
+        '对话框顶部的 550C 点阵标志、吞吐读数与算力荷载滑块；正文可选无衬线/等宽，代码、终端与 HUD 始终等宽。',
       ),
     ),
     React.createElement(
@@ -1047,10 +1257,10 @@ function FurnitureRow() {
           'button',
           {
             type: 'button',
-            className: mono === 'on' ? 'on' : '',
-            onClick: () => choose('mono', mono === 'on' ? 'off' : 'on', setMono),
+            className: bodyFont === 'mono' ? 'on' : '',
+            onClick: () => choose('bodyFont', bodyFont === 'mono' ? 'sans' : 'mono', setBodyFont),
           },
-          '等宽',
+          '正文等宽',
         ),
       ),
     ),
@@ -1127,8 +1337,8 @@ function apply(ctx) {
         debug('setTheme called', id, reasserting ? '(by us)' : '(by the app)')
         if (!reasserting) {
           const scheme = builtin ? null : schemeOfTheme(id)
-          if (builtin) prefs = { ...prefs, scheme: 'off', builtin: id }
-          else if (scheme !== null) prefs = { ...prefs, scheme: scheme.id }
+          if (builtin) prefs = prefsWithScheme('off', { builtin: id })
+          else if (scheme !== null) prefs = prefsWithScheme(scheme.id)
           else return originalSetTheme.call(theme, id)
           writePrefs(prefs)
           persist()
@@ -1220,6 +1430,12 @@ function apply(ctx) {
 
   /** The scheme this plugin has stored, whether or not the theme service agrees. */
   const currentScheme = () => prefs.scheme
+  const onStoredThemeChange = (listener) => ctx.on('theme/change', () => listener(currentScheme()))
+  const activeOnly = (Row) => function ActiveAppearanceRow() {
+    const [current, setCurrent] = React.useState(currentScheme)
+    React.useEffect(() => onStoredThemeChange(setCurrent), [])
+    return current !== 'off' ? React.createElement(Row) : null
+  }
 
   /**
    * Record a scheme and make it true.
@@ -1228,22 +1444,29 @@ function apply(ctx) {
    * matching entry — but the paint happens here, in the same turn, so the skin
    * never waits on a service that is about to rewind itself.
    */
-  const setScheme = (next) => {
-    prefs = { ...prefs, scheme: next }
+  const setScheme = (choice) => {
+    const next = choice
+    if (!PREFS_SCHEMA.scheme.allowed.includes(next)) return
+    prefs = prefsWithScheme(next)
     writePrefs(prefs)
     persist()
+    // When turning the skin off, switch the theme service BEFORE deactivate()
+    // so deactivate() reads the restored built-in's colorScheme (e.g. light)
+    // instead of the 550C dark theme we are leaving.
+    if (next === 'off') {
+      theme.setTheme(prefs.builtin)
+      syncSkin()
+      return
+    }
     syncSkin()
     republish()
-    if (next === 'off') theme.setTheme(prefs.builtin)
-    else {
-      const scheme = SCHEMES.find((candidate) => candidate.id === next)
-      if (scheme !== undefined) theme.setTheme(themeId(scheme))
-    }
+    const scheme = SCHEMES.find((candidate) => candidate.id === next)
+    if (scheme !== undefined) theme.setTheme(themeId(scheme))
   }
 
   /**
    * 录制 / 调试钩子：按 id 直接切配色。
-   * id 取值：'off' 或 SCHEMES 里的 id（white / amber / green / cyan / paper）。
+   * id 取值：'off' 或 SCHEMES 里的 id。
    * 宣传片录制要用它把"点设置 → 换主题"的过程拍下来。
    */
   window.__dsh550cSetScheme = (id) => setScheme(id)
@@ -1401,14 +1624,14 @@ function VersionRow() {
 
   return React.createElement(
     'div',
-    { className: 'dsh550c-row' },
+    { className: 'dsh550c-skin-row' },
     React.createElement(
       'div',
-      { className: 'dsh550c-row-text' },
-      React.createElement('div', { className: 'dsh550c-row-title' }, '版本与更新'),
+      { className: 'dsh550c-skin-row-text' },
+      React.createElement('div', { className: 'dsh550c-skin-row-title' }, '版本与更新'),
       React.createElement(
         'div',
-        { className: 'dsh550c-row-desc' },
+        { className: 'dsh550c-skin-row-desc' },
         current === null ? '从 npm 查询最新版本。' : '当前 v' + current + '，从 npm 查询最新版本。',
       ),
       hostStale && state.status === 'idle'
@@ -1418,12 +1641,12 @@ function VersionRow() {
     ),
     React.createElement(
       'div',
-      { className: 'dsh550c-row-ctrl' },
+      { className: 'dsh550c-skin-row-ctrl' },
       React.createElement(
         'button',
         {
           type: 'button',
-          className: 'dsh550c-preview',
+          className: 'dsh550c-skin-btn',
           disabled: state.status === 'checking',
           onClick: check,
         },
@@ -1434,7 +1657,7 @@ function VersionRow() {
             'button',
             {
               type: 'button',
-              className: 'dsh550c-preview',
+              className: 'dsh550c-skin-btn',
               disabled: applying.status === 'running',
               onClick: apply,
             },
@@ -1494,7 +1717,7 @@ function LightnessRow() {
         'div',
         { className: 'dsh550c-skin-row-desc' },
         light
-          ? '纸白在强光或夜里觉得刺眼时，把滑块往左拉低；0 是原样。'
+          ? '纸白主题在强光或夜里觉得刺眼时，把滑块往左拉低；0 是原样。'
           : '把深色配色整体抬亮：底色、面板、正文一起抬，色相不变。0 是原样，往右拉。',
       ),
     ),
@@ -1541,15 +1764,23 @@ function DashRow() {
   })
 }
 /**
- * 三块读数挤一行：地球 / 链路 / 系统负载 各自一个开关。
- * 之前是三条独立设置行，占了大半屏，而且改了不会实时生效。
+ * 三块读数挤一行：地球 / 链路 / 系统负载 各自一个开关；总开关关闭时自动收起。
  */
 function DashPartsRow() {
+  const [dashOn, setDashOn] = React.useState(() => prefs.dash !== 'off')
   const [parts, setParts] = React.useState(() => ({
     globe: prefs.dashGlobe !== 'off',
     link: prefs.dashLink !== 'off',
     system: prefs.dashSystem !== 'off',
   }))
+  React.useEffect(() => {
+    const onDash = () => setDashOn(prefs.dash !== 'off')
+    window.addEventListener('dsh550c:dash-change', onDash)
+    return () => {
+      window.removeEventListener('dsh550c:dash-change', onDash)
+    }
+  }, [])
+  if (!dashOn) return null
   const items = [
     { key: 'globe', field: 'dashGlobe', label: '地球' },
     { key: 'link', field: 'dashLink', label: '链路' },
@@ -1591,26 +1822,6 @@ function DashPartsRow() {
   )
 }
 
-function DashPartRow({ title, note, field, order }) {
-  const [value, setValue] = React.useState(() => prefs[field])
-  return React.createElement(SegmentRow, {
-    title,
-    note,
-    value,
-    options: [
-      { value: 'on', label: '显示' },
-      { value: 'off', label: '隐藏' },
-    ],
-    onChoose: (next) => {
-      prefs = { ...prefs, [field]: next }
-      writePrefs(prefs)
-      setValue(next)
-      persist()
-      republish()
-    },
-  })
-}
-
 function EyeRow() {
   const [value, setValue] = React.useState(() => prefs.eye)
   return React.createElement(SegmentRow, {
@@ -1632,68 +1843,134 @@ function EyeRow() {
 }
 
 /**
+ * 参与「550C」设置页的平等选举。
+ *
+ * 协议在 src/page-contract.js（与 dsh-550c-boot 逐字相同）：谁先 claim 谁创建页面，
+ * 后到者只往三个子 slot 里挂自己的行；owner 释放时立刻重新选举。
+ * 皮肤单装时自己就是 owner —— 所以「外观」入口不再依赖 boot。
+ */
+function installPageClaim(ctx) {
+  return dsh550cClaimPage(ctx, {
+    id: 'dsh-550c-skin',
+    order: 30,
+    label: () => '550C',
+    Component: Panel550cSkin,
+  })
+}
+
+/** skin 登记页面时用的组件：共享页壳 + 皮肤的摘要。 */
+function Panel550cSkin(props) {
+  return React.createElement(
+    Panel550c,
+    Object.assign({}, props, {
+      summary: () => [
+        { label: '皮肤', value: activeSkinLabel() },
+        { label: '版本', value: installedVersion() },
+      ],
+      defaultTab: () => 'look',
+      subscribe: (refresh) => {
+        const obs = new MutationObserver(refresh)
+        obs.observe(document.documentElement, { attributes: true, attributeFilter: [ATTR.skin] })
+        return () => obs.disconnect()
+      },
+    }),
+  )
+}
+
+/** 当前皮肤方案名称，供顶部摘要展示。 */
+function activeSkinLabel() {
+  const scheme = SCHEMES.find((entry) => entry.id === prefs.scheme)
+  return scheme === undefined ? 'DSH 默认' : '550C · ' + String(scheme.label)
+}
+
+/** 已装版本（宿主半边注入；没有就显示未知）。 */
+function installedVersion() {
+  const injected = window[VERSION_GLOBAL]
+  return typeof injected === 'string' && injected !== '' ? injected : '未知'
+}
+
+/**
  * The colour-scheme row. Amber is the original author's palette — the default,
  * and the only one that overrides nothing at all.
  */
 
-ctx.slots.inject('settings.550c.item', () =>
-  ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-sec-look', order: 10 }, () =>
-    React.createElement(SectionRow, { title: '外观' }),
+const settingsRows = [
+  ctx.slots.inject('settings.550c.item', () =>
+    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-sec-look', order: 10 }, () =>
+      React.createElement(SectionRow, { title: '外观' }),
+    ),
   ),
-)
 
-ctx.slots.inject('settings.550c.item', () =>
-  ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-sec-rightbar', order: 24 }, () =>
-    React.createElement(SectionRow, { title: '右栏' }),
-  ),
-)
-
-ctx.slots.inject('settings.550c.item', () =>
-  ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-sec-assist', order: 27 }, () =>
-    React.createElement(SectionRow, { title: '辅助' }),
-  ),
-)
-
-ctx.slots.inject('settings.550c.item', () =>
-    ctx.slots.register(
+  ctx.slots.inject('settings.550c.item', () =>
+    dsh550cSafeRegister(
+      ctx,
       { name: 'settings.550c.item', id: 'skin-550c', order: 11 },
       function ThemeRow() {
         return React.createElement(SkinRow, {
           readTheme: currentScheme,
-          onThemeChange: (listener) =>
-            ctx.on('theme/change', () => {
-              listener(currentScheme())
-            }),
+          onThemeChange: onStoredThemeChange,
           choose: setScheme,
         })
       },
     ),
-  )
+  ),
 
   ctx.slots.inject('settings.550c.item', () =>
-    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-atmosphere', order: 20 }, AtmosphereRow),
-  )
+    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-atmosphere', order: 20 }, activeOnly(AtmosphereRow)),
+  ),
   ctx.slots.inject('settings.550c.item', () =>
-    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-lightness', order: 25 }, LightnessRow),
-  )
+    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-panel', order: 21 }, activeOnly(PanelRow)),
+  ),
   ctx.slots.inject('settings.550c.item', () =>
-    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-dash', order: 26 }, DashRow),
-  )
+    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-furniture', order: 22 }, activeOnly(FurnitureRow)),
+  ),
+
   ctx.slots.inject('settings.550c.item', () =>
-    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-dash-parts', order: 26.5 }, DashPartsRow),
-  )
+    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-sec-rightbar', order: 24 }, activeOnly(() =>
+      React.createElement(SectionRow, { title: '右栏' })),
+    ),
+  ),
   ctx.slots.inject('settings.550c.item', () =>
-    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-eye', order: 28 }, EyeRow),
-  )
+    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-dash', order: 26 }, activeOnly(DashRow)),
+  ),
   ctx.slots.inject('settings.550c.item', () =>
-    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-panel', order: 30 }, PanelRow),
-  )
+    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-dash-parts', order: 27 }, activeOnly(DashPartsRow)),
+  ),
+
   ctx.slots.inject('settings.550c.item', () =>
-    ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-furniture', order: 40 }, FurnitureRow),
-  )
-/* 「版本」行：已装版本 / 是否有新版 / 一键更新（与 boot 的同一套机制）。 */
-ctx.slots.inject('settings.550c.item', () =>
-  ctx.slots.register({ name: 'settings.550c.item', id: 'skin-550c-update', order: 50 }, VersionRow),
+    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-sec-assist', order: 30 }, activeOnly(() =>
+      React.createElement(SectionRow, { title: '显示与护眼' })),
+    ),
+  ),
+  ctx.slots.inject('settings.550c.item', () =>
+    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-lightness', order: 32 }, activeOnly(LightnessRow)),
+  ),
+  ctx.slots.inject('settings.550c.item', () =>
+    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-eye', order: 34 }, activeOnly(EyeRow)),
+  ),
+
+  ctx.slots.inject('settings.550c.item', () =>
+    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-sec-ver', order: 48 }, () =>
+      React.createElement(SectionRow, { title: '插件管理' }),
+    ),
+  ),
+  /* 「版本」行：已装版本 / 是否有新版 / 一键更新（与 boot 的同一套机制）。 */
+  ctx.slots.inject('settings.550c.item', () =>
+    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-update', order: 50 }, VersionRow),
+  ),
+]
+
+const releasePage = installPageClaim(ctx)
+
+// 卸载：先释放行与页面（owner 释放后协调器立刻重新选举），再拆皮肤自己的东西。
+ctx.effect(
+  () => () => {
+    for (const dispose of settingsRows) {
+      if (typeof dispose === 'function') dispose()
+    }
+    releasePage()
+  },
+  'dsh-550c-skin: settings teardown',
 )
 }
 

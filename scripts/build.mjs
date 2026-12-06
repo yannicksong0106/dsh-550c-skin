@@ -51,6 +51,9 @@ const parts = [
   read('src/panel.js').trimEnd(),
   read('src/dash.js').trimEnd(),
   read('src/dialog.js').trimEnd(),
+  // 页面契约（页壳 / tabs / 子 slot / 选举协议）必须排在 client.js 之前：
+  // client.js 在函数里引用 PANEL_TABS / PANEL_SLOTS / Panel550c / dsh550cClaimPage。
+  read('src/page-contract.js').trimEnd(),
   read('src/client.js').trimEnd(),
 ]
 

@@ -128,20 +128,42 @@ const SCHEMES = [
     bgPanel: '#070707',
     bgWin: '#0c0c0c',
     sidebar: '#040404',
-    text: '#c0c0c0',
-    secondary: '#9a9a9a',
-    textDim: '#7a7a7a',
-    textFaint: '#3d3d3d',
-    red: '#ff5a5a',
-    redBright: '#ff8f8f',
-    green: '#dcdcdc',
-    cyan: '#d0d0d0',
+    text: '#c8c8c8',
+    secondary: '#9e9e9e',
+    textDim: '#7d7d7d',
+    textFaint: '#424242',
+    red: '#ff6b6b',
+    redBright: '#ff9a9a',
+    green: '#8ee0a8',
+    cyan: '#9cd4e6',
     // P4 is a MONOCHROME phosphor: one emission line, white. A signal tear on
     // this tube is a LUMINANCE tear — bright, mid, dark — and has no hue to
     // separate into. Handing it the chromatic triple below produced a red fringe
     // on a grey screen, which is not this machine malfunctioning; it is a
     // different machine leaking in. Reported, exactly, as "为什么是红色的呢".
     glitch: ['#ffffff', '#8a8a8a', '#4a4a4a'],
+    // Heavy-work coding/diff calibration: restrained instrument accents on a
+    // monochrome P4 chassis so diffs, errors and syntax stay scannable for hours.
+    codeBg: '#070809',
+    selectionBg: 'rgba(201,201,201,0.3)',
+    selectionText: '#ffffff',
+    diffAddBg: '#0d2115',
+    diffAddText: '#8ee0a8',
+    diffDelBg: '#260f11',
+    diffDelText: '#ff7878',
+    error: '#ff6b6b',
+    errorBg: '#220c0e',
+    syntax: {
+      comment: '#828890',
+      punctuation: '#9ba2ab',
+      keyword: '#f0f2f5',
+      fn: '#9cd4e6',
+      constant: '#e6c88a',
+      string: '#9cd8ac',
+      stringExpr: '#c4ebd0',
+      parameter: '#e8a898',
+      link: '#ffffff',
+    },
   },
   {
     id: 'amber',
@@ -167,19 +189,39 @@ const SCHEMES = [
     bgPanel: '#070b12',
     bgWin: '#0a0f18',
     sidebar: '#050810',
-    text: '#c8d4e2',
-    secondary: '#94a3b8',
-    textDim: '#5f6d80',
-    textFaint: '#333d4d',
-    red: '#f0654a',
-    redBright: '#ff8a6a',
-    green: '#7fd18a',
-    cyan: '#4fd1c5',
+    text: '#cdd9e6',
+    secondary: '#98a8be',
+    textDim: '#738298',
+    textFaint: '#3a4658',
+    red: '#ff725e',
+    redBright: '#ff9988',
+    green: '#7ee098',
+    cyan: '#5ce0d4',
     // Amber is a chromatic phosphor, so its tear separates into the colours this
     // machine already uses: its own two ambers plus the cool cyan the state
     // palette carries. No raw red — that reads as an error state rather than a
     // signal fault.
     glitch: ['#ffc043', '#e8a020', '#4fd1c5'],
+    codeBg: '#080c14',
+    selectionBg: 'rgba(232,160,32,0.32)',
+    selectionText: '#fff4da',
+    diffAddBg: '#0d2219',
+    diffAddText: '#7ee098',
+    diffDelBg: '#291214',
+    diffDelText: '#ff7a66',
+    error: '#ff725e',
+    errorBg: '#261012',
+    syntax: {
+      comment: '#78889e',
+      punctuation: '#93a3b8',
+      keyword: '#f0aa2b',
+      fn: '#5ce0d4',
+      constant: '#ffd275',
+      string: '#88de96',
+      stringExpr: '#b8ecc2',
+      parameter: '#f29a8c',
+      link: '#ffc043',
+    },
   },
   {
     id: 'green',
@@ -193,17 +235,39 @@ const SCHEMES = [
     bgPanel: '#041007',
     bgWin: '#06160c',
     sidebar: '#030b05',
-    text: '#8fe0a4',
-    secondary: '#6fbc84',
-    textDim: '#4e8a5e',
-    textFaint: '#27452f',
-    red: '#ff7043',
-    redBright: '#ffa07a',
-    green: '#a6ffbb',
-    cyan: '#7fe0d0',
+    text: '#9ce6af',
+    secondary: '#76bf8a',
+    textDim: '#569468',
+    textFaint: '#2b4d34',
+    red: '#ff7854',
+    redBright: '#ffa488',
+    green: '#7ef7b2',
+    cyan: '#6ce8e0',
     // P1 green, torn into its own three emissions: bright green, the accent, and
     // the cooler green-cyan it already uses for state.
     glitch: ['#a6ffbb', '#4ad46a', '#7fe0d0'],
+    // Pull apart syntax, diff-add and prose so P1 green stays iconic without
+    // collapsing everything into one neon-green layer during long coding hours.
+    codeBg: '#041008',
+    selectionBg: 'rgba(74,212,106,0.32)',
+    selectionText: '#ecfff0',
+    diffAddBg: '#0b2816',
+    diffAddText: '#7ef7b2',
+    diffDelBg: '#29130b',
+    diffDelText: '#ff7e5c',
+    error: '#ff7854',
+    errorBg: '#26110a',
+    syntax: {
+      comment: '#5d9b6f',
+      punctuation: '#79b88b',
+      keyword: '#5ce37a',
+      fn: '#6ce8e0',
+      constant: '#f0d27a',
+      string: '#b8f5c8',
+      stringExpr: '#d6fce0',
+      parameter: '#f5a076',
+      link: '#a6ffbb',
+    },
   },
   {
     id: 'cyan',
@@ -217,15 +281,35 @@ const SCHEMES = [
     bgPanel: '#041013',
     bgWin: '#06161a',
     sidebar: '#030b0e',
-    text: '#8fd4e2',
-    secondary: '#6aaec0',
-    textDim: '#4d8291',
-    textFaint: '#26454e',
-    red: '#ff5c7a',
-    redBright: '#ff8fa3',
-    green: '#7ff0d0',
+    text: '#a2dce8',
+    secondary: '#76b6c7',
+    textDim: '#558c9c',
+    textFaint: '#2a4c56',
+    red: '#ff6886',
+    redBright: '#ff96ab',
+    green: '#74f0b8',
     cyan: '#a6f0ff',
     glitch: ['#a6f0ff', '#3fc8dc', '#7ff0d0'],
+    codeBg: '#041015',
+    selectionBg: 'rgba(63,200,220,0.32)',
+    selectionText: '#eafbff',
+    diffAddBg: '#0a261f',
+    diffAddText: '#74f0b8',
+    diffDelBg: '#2a1019',
+    diffDelText: '#ff708c',
+    error: '#ff6886',
+    errorBg: '#270e17',
+    syntax: {
+      comment: '#5e94a4',
+      punctuation: '#79b3c3',
+      keyword: '#4dd6eb',
+      fn: '#b5f2ff',
+      constant: '#f0cd7a',
+      string: '#7cf0bd',
+      stringExpr: '#b5f7da',
+      parameter: '#f29cb0',
+      link: '#a6f0ff',
+    },
   },
   {
     id: 'paper',
@@ -245,11 +329,31 @@ const SCHEMES = [
     secondary: '#3f3d38',
     textDim: '#5c594f',
     textFaint: '#8a8578',
-    red: '#b3261e',
-    redBright: '#d1443a',
-    green: '#1f6b3a',
-    cyan: '#17605e',
+    red: '#9e1c16',
+    redBright: '#c73830',
+    green: '#145c30',
+    cyan: '#0f5c63',
     glitch: ['#1c1b19', '#6e6a5e', '#b9b2a2'],
+    codeBg: '#ebe6dc',
+    selectionBg: 'rgba(168,98,26,0.24)',
+    selectionText: '#141210',
+    diffAddBg: '#dce9dc',
+    diffAddText: '#145c30',
+    diffDelBg: '#f2deda',
+    diffDelText: '#9e1c16',
+    error: '#9e1c16',
+    errorBg: '#f4e1dd',
+    syntax: {
+      comment: '#5c594f',
+      punctuation: '#4b4840',
+      keyword: '#8f480e',
+      fn: '#0f5c63',
+      constant: '#5c3d8f',
+      string: '#176135',
+      stringExpr: '#1f4f3c',
+      parameter: '#9c2d3b',
+      link: '#7a4a14',
+    },
   },
 ]
 
@@ -291,8 +395,11 @@ function schemeOfTheme(id) {
  * @returns {Record<string, string>} token name → CSS value.
  */
 function tokensFor(scheme) {
-  const { accent, accentBright, accentDim, bg, bgPanel, bgWin, sidebar, text, secondary, textDim, textFaint, red, redBright, green, cyan } = scheme
+  const { accent, accentBright, accentDim, bg, bgPanel, bgWin, sidebar, text, secondary, textDim, textFaint, red, redBright, green, cyan, syntax } = scheme
   const black = '#000000'
+  const paper = scheme.tone === 'light'
+  const codeBg = scheme.codeBg ?? (paper ? bgPanel : mix(bg, black, 0.35))
+  const errorColor = scheme.error ?? red
   /** A raised surface: a step up from `bgWin`, tinted with the accent. */
   const surface = mix(bgWin, accent, 0.07)
   /** The "chrome" fill the splash uses for its fake window title bars. */
@@ -344,10 +451,10 @@ function tokensFor(scheme) {
     '--dsw-specific-sidebar-nav-item-active-accent': chrome,
     '--dsw-alias-toast-bg': chrome,
     '--dsw-alias-tooltip-bg': chrome,
-    '--dsw-alias-markdown-code-block': mix(bg, black, 0.35),
+    '--dsw-alias-markdown-code-block': codeBg,
     '--dsw-alias-markdown-code-block-banner': chrome,
     '--dsw-alias-markdown-code-segment-selected': surface,
-    '--dsw-alias-markdown-code-segment-unselected': mix(bg, black, 0.35),
+    '--dsw-alias-markdown-code-segment-unselected': codeBg,
     '--dsw-alias-markdown-inline-code': chrome,
     '--dsw-alias-markdown-placeholder': mix(bgPanel, accent, 0.05),
     '--dsw-alias-markdown-tag': bgWin,
@@ -449,11 +556,11 @@ function tokensFor(scheme) {
     '--dsw-alias-scrollbar-hover-l2': alpha(accent, 0.55),
 
     /* ── state: the splash's own red/green, so both halves agree ──────── */
-    '--dsw-alias-state-error-primary': red,
+    '--dsw-alias-state-error-primary': errorColor,
     '--dsw-alias-state-error-secondary': redBright,
     '--dsw-alias-state-success-primary': green,
     '--dsw-alias-state-success-secondary': mix(green, text, 0.35),
-    '--dsw-alias-state-success-tertiary': mix(bg, green, 0.14),
+    '--dsw-alias-state-success-tertiary': scheme.diffAddBg ?? mix(bg, green, 0.14),
     '--dsw-alias-state-warn-primary': accent,
     '--dsw-alias-state-warn-secondary': accentBright,
     '--dsw-alias-state-warn-tertiary': mix(bg, accent, 0.14),
@@ -462,18 +569,18 @@ function tokensFor(scheme) {
     '--dsw-alias-state-business-tertiary': mix(bg, accent, 0.16),
     '--dsw-alias-state-idle-primary': textDim,
 
-    /* ── syntax highlighting ──────────────────────────────────────────── */
-    '--shiki-background': mix(bg, black, 0.35),
+    /* ── syntax highlighting (calibrated per scheme for long-hour coding) ── */
+    '--shiki-background': codeBg,
     '--shiki-foreground': text,
-    '--shiki-token-comment': textDim,
-    '--shiki-token-constant': accentBright,
-    '--shiki-token-function': cyan,
-    '--shiki-token-keyword': accent,
-    '--shiki-token-link': accentBright,
-    '--shiki-token-parameter': mix(accent, red, 0.35),
-    '--shiki-token-punctuation': mix(textDim, text, 0.3),
-    '--shiki-token-string': green,
-    '--shiki-token-string-expression': mix(green, text, 0.3),
+    '--shiki-token-comment': syntax?.comment ?? (paper ? textDim : mix(textDim, text, 0.15)),
+    '--shiki-token-constant': syntax?.constant ?? (paper ? mix(accentDim, text, 0.25) : accentBright),
+    '--shiki-token-function': syntax?.fn ?? cyan,
+    '--shiki-token-keyword': syntax?.keyword ?? (paper ? accentDim : accent),
+    '--shiki-token-link': syntax?.link ?? (paper ? accentDim : accentBright),
+    '--shiki-token-parameter': syntax?.parameter ?? mix(paper ? accentDim : accent, red, 0.35),
+    '--shiki-token-punctuation': syntax?.punctuation ?? mix(textDim, text, 0.3),
+    '--shiki-token-string': syntax?.string ?? green,
+    '--shiki-token-string-expression': syntax?.stringExpr ?? mix(green, text, 0.3),
 
     /* ── decorative ramps ─────────────────────────────────────────────────
        The static ramp is a raw palette, not semantics, but the app does paint
@@ -515,6 +622,75 @@ function tokensFor(scheme) {
   }
 }
 
+const FONT_MONO = '"Cascadia Mono",Consolas,"NSimSun","新宋体","Microsoft YaHei UI",monospace'
+const FONT_SANS = 'system-ui,-apple-system,"Segoe UI","Microsoft YaHei UI",sans-serif'
+const BODY_FONTS = ['sans', 'mono']
+
+/**
+ * The stable public contract. `--c-*` remains the skin's private vocabulary;
+ * these names are the only values another plugin is allowed to consume.
+ */
+const PUBLIC_TOKEN_NAMES = [
+  '--dsh-550c-accent',
+  '--dsh-550c-accent-strong',
+  '--dsh-550c-accent-dim',
+  '--dsh-550c-bg',
+  '--dsh-550c-panel',
+  '--dsh-550c-border',
+  '--dsh-550c-text',
+  '--dsh-550c-text-secondary',
+  '--dsh-550c-text-tertiary',
+  '--dsh-550c-selection-bg',
+  '--dsh-550c-selection-text',
+  '--dsh-550c-code-bg',
+  '--dsh-550c-code-text',
+  '--dsh-550c-diff-add-bg',
+  '--dsh-550c-diff-add-text',
+  '--dsh-550c-diff-del-bg',
+  '--dsh-550c-diff-del-text',
+  '--dsh-550c-error',
+  '--dsh-550c-error-bg',
+  '--dsh-550c-scanline',
+  '--dsh-550c-font-body',
+  '--dsh-550c-font-code',
+  '--dsh-550c-font-terminal',
+  '--dsh-550c-font-hud',
+]
+
+/** Resolve the public contract for one scheme and body-font preference. */
+function publicTokensFor(scheme, bodyFont) {
+  const { accent, accentBright, accentDim, bg, bgPanel, text, secondary, textDim, red, green } = scheme
+  const paper = scheme.tone === 'light'
+  return {
+    '--dsh-550c-accent': accent,
+    '--dsh-550c-accent-strong': accentBright,
+    '--dsh-550c-accent-dim': accentDim,
+    '--dsh-550c-bg': bg,
+    '--dsh-550c-panel': bgPanel,
+    '--dsh-550c-border': alpha(accent, paper ? 0.24 : 0.18),
+    '--dsh-550c-text': text,
+    '--dsh-550c-text-secondary': secondary,
+    '--dsh-550c-text-tertiary': textDim,
+    '--dsh-550c-selection-bg': scheme.selectionBg ?? alpha(accent, 0.28),
+    '--dsh-550c-selection-text': scheme.selectionText ?? text,
+    '--dsh-550c-code-bg': scheme.codeBg ?? (paper ? bgPanel : mix(bg, '#000000', 0.35)),
+    '--dsh-550c-code-text': text,
+    '--dsh-550c-diff-add-bg': scheme.diffAddBg ?? mix(bg, green, 0.12),
+    '--dsh-550c-diff-add-text': scheme.diffAddText ?? green,
+    '--dsh-550c-diff-del-bg': scheme.diffDelBg ?? mix(bg, red, 0.12),
+    '--dsh-550c-diff-del-text': scheme.diffDelText ?? red,
+    '--dsh-550c-error': scheme.error ?? red,
+    '--dsh-550c-error-bg': scheme.errorBg ?? mix(bg, red, 0.1),
+    '--dsh-550c-scanline': paper ? 'rgba(28,27,25,0.08)' : 'rgba(0,0,0,0.32)',
+    '--dsh-550c-font-body': bodyFont === 'mono' ? FONT_MONO : FONT_SANS,
+    // Code, terminal and HUD never inherit the body preference: alignment is
+    // part of their meaning, not a typographic mood.
+    '--dsh-550c-font-code': FONT_MONO,
+    '--dsh-550c-font-terminal': FONT_MONO,
+    '--dsh-550c-font-hud': FONT_MONO,
+  }
+}
+
 /**
  * The design tokens the skin's own stylesheet consumes.
  *
@@ -524,9 +700,10 @@ function tokensFor(scheme) {
  * properties on `<html>` by the client half.
  *
  * @param {Scheme} scheme - the active scheme.
+ * @param {'sans'|'mono'} bodyFont - the body typeface; code/HUD stay monospace.
  * @returns {Record<string, string>} property name → value.
  */
-function skinTokensFor(scheme) {
+function skinTokensFor(scheme, bodyFont = 'sans') {
   const { accent, accentBright, accentDim, bg, bgPanel, bgWin, sidebar, text, textDim, textFaint, red, green, cyan, glitch } = scheme
   const light = scheme.tone === 'light'
   // 亮色下不再"发光"：辉光改成无，暗角与扫描线由客户端按 tone 调低。
@@ -534,6 +711,7 @@ function skinTokensFor(scheme) {
   /** The signal-tear triple; falls back to the accent's own family. */
   const tear = Array.isArray(glitch) && glitch.length === 3 ? glitch : [accentBright, accent, textDim]
   return {
+    ...publicTokensFor(scheme, bodyFont),
     '--c-amber': accent,
     '--c-amber-b': accentBright,
     '--c-amber-d': accentDim,
@@ -562,6 +740,6 @@ function skinTokensFor(scheme) {
     '--c-glow-text': light ? 'none' : '0 0 6px rgba(' + glow + ',.35)',
     '--c-glow-strong': light ? 'none' : '0 0 14px rgba(' + glow + ',.55)',
     '--c-glow-soft': light ? 'none' : '0 0 24px rgba(' + glow + ',.18)',
-    '--c-mono': '"Cascadia Mono",Consolas,"NSimSun","新宋体","Microsoft YaHei UI",monospace',
+    '--c-mono': FONT_MONO,
   }
 }

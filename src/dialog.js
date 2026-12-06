@@ -154,10 +154,10 @@ const STATS_SELECTORS = [
  * named — no load, light, heavy, full.
  */
 const LOAD_STOPS = [
-  { id: 'off', label: '空载', load: 0.08 },
-  { id: 'low', label: '轻载', load: 0.4 },
-  { id: 'high', label: '重载', load: 0.72 },
-  { id: 'max', label: '满载', load: 1 },
+  { id: 'off', label: '空载', load: 0.06 },
+  { id: 'low', label: '轻载', load: 0.37 },
+  { id: 'high', label: '重载', load: 0.68 },
+  { id: 'max', label: '满载', load: 0.98 },
 ]
 
 /**
@@ -219,7 +219,7 @@ function mountDialogConsole() {
   mark.className = 'c-mark'
   const markCells = []
 
-  /** Build the cell grid for `550C`; returns nothing, fills `markCells`. */
+  /** Build the console brand: 550C cell logotype. */
   function buildMark() {
     const rows = consoleLogoRows()
     mark.style.setProperty('--cols', String(rows[0].length))
@@ -296,7 +296,7 @@ function mountDialogConsole() {
   const track = document.createElement('div')
   track.className = 'c-load-track'
   track.setAttribute('role', 'slider')
-  track.setAttribute('aria-label', '算力荷载')
+  track.setAttribute('aria-label', loadKey.textContent)
   track.setAttribute('aria-valuemin', '0')
   track.setAttribute('aria-valuemax', String(LOAD_STOPS.length - 1))
   // Stated from the start rather than only when it changes: a slider that never
@@ -326,9 +326,20 @@ function mountDialogConsole() {
     cells.appendChild(cell)
     cellNodes.push(cell)
   }
+  // 四个物理定位刻度槽：拖拽时配合磁吸阻尼提供明确的档位手感与精准视觉锚点。
+  const detents = document.createElement('div')
+  detents.className = 'c-load-detents'
+  detents.setAttribute('aria-hidden', 'true')
+  const notchNodes = LOAD_STOPS.map((stop) => {
+    const notch = document.createElement('span')
+    notch.className = 'c-load-notch'
+    notch.style.left = (stop.load * 100).toFixed(1) + '%'
+    detents.appendChild(notch)
+    return notch
+  })
   const thumb = document.createElement('div')
   thumb.className = 'c-load-thumb'
-  track.append(cells, thumb)
+  track.append(cells, detents, thumb)
 
   const loadNow = document.createElement('span')
   loadNow.className = 'c-load-now'
@@ -526,6 +537,28 @@ function mountDialogConsole() {
    * reader's assumption: the two sources are not the same measurement and must
    * not look like the same measurement.
    */
+  let lastPublishedRate = null
+  let lastPublishedWorking = false
+  let lastPublishedEstimated = false
+
+  /** 把实时吐字速率同步给右栏仪表（下行遥测 / UPLINK），只在数值或状态变化时派发事件。 */
+  function publishLiveTps(rate, working, estimated) {
+    const clean = working && rate >= 0.05 ? Math.round(rate * 10) / 10 : null
+    const est = Boolean(estimated)
+    const changed =
+      clean !== lastPublishedRate ||
+      working !== lastPublishedWorking ||
+      est !== lastPublishedEstimated
+    window.__dsh550cLiveTps = { rate: clean, working: Boolean(working), estimated: est, at: Date.now() }
+    if (!changed) return
+    lastPublishedRate = clean
+    lastPublishedWorking = Boolean(working)
+    lastPublishedEstimated = est
+    try {
+      window.dispatchEvent(new CustomEvent('dsh550c:tps', { detail: window.__dsh550cLiveTps }))
+    } catch { /* ignore */ }
+  }
+
   function renderTps(rate, estimated) {
     const fraction = Math.max(0, Math.min(1, rate / TPS_FULL_SCALE))
     // The rail is a RATE gauge, not a progress bar: the fill is how fast the
@@ -535,6 +568,7 @@ function mountDialogConsole() {
     tpsValue.textContent = rate < 0.05 ? '--' : (estimated ? '~' : '') + rate.toFixed(1)
     tps.setAttribute('data-550c-source', estimated ? 'estimate' : 'app')
     tps.setAttribute('data-550c-level', rate >= TPS_FULL_SCALE * 0.7 ? 'hot' : rate >= TPS_FULL_SCALE * 0.3 ? 'busy' : 'idle')
+    publishLiveTps(rate, lastWorking, estimated)
   }
 
   /**
@@ -562,11 +596,20 @@ function mountDialogConsole() {
   let rateHoldUntil = 0
   let growingStreak = 0
 
-  function isWorking() {
-    for (const selector of WORKING_MARKERS) {
-      if (document.querySelector(selector) !== null) return true
+  // On newer hosts the composer publishes a native Stop action for the active
+  // turn, including the wait before the first token and tool calls. Scope it to
+  // this composer so an unrelated running job cannot light the satellite.
+  const stopLabels = new Set([
+    '停止生成', 'Stop generating', '生成を停止', 'Detener generación',
+    'Arrêter la génération', 'Generierung stoppen', 'Остановить генерацию', 'Parar geração',
+  ])
+  function hasWorkingMarker() {
+    const composer = card()
+    const region = composer?.closest('[data-conversation-scroll]') ?? composer
+    for (const button of composer?.querySelectorAll('button[aria-label]') ?? []) {
+      if (stopLabels.has(button.getAttribute('aria-label'))) return true
     }
-    return Date.now() < rateHoldUntil
+    return WORKING_MARKERS.some((selector) => region?.querySelector(selector) != null)
   }
 
   /** Paint the mark's working state, and the header's own readout with it. */
@@ -585,8 +628,9 @@ function mountDialogConsole() {
     if (cancelled) return
     // 后台不跑：动画已经由 CSS 暂停，这里再把轮询也停掉。
     if (document.hidden) return
+    syncFromApp()
     const now = Date.now()
-    const marked = WORKING_MARKERS.some((selector) => document.querySelector(selector) !== null)
+    const marked = hasWorkingMarker()
     /* 【性能】空闲时不做全量文本测量。
        `transcriptChars()` 读的是整段对话的 textContent —— 在几百步的长会话里
        这是一次 O(n) 的文本拼接，原来每 250ms 跑一次、跑一整天。
@@ -597,6 +641,7 @@ function mountDialogConsole() {
       if (idleProbe % 4 !== 0) {
         samples = []
         growingStreak = 0
+        lastWorking = false
         renderTps(0, false)
         renderWorking(false)
         return
@@ -616,11 +661,15 @@ function mountDialogConsole() {
     if (grown < 0) {
       samples = [{ at: now, chars: total }]
       growingStreak = 0
-      // The transcript shrank, so the estimate has no window to stand on; the
-      // app's figure is still readable, and it is the one the header prefers.
-      const reset = appThroughput()
-      renderTps(reset === null ? 0 : reset, reset === null)
-      renderWorking(isWorking())
+      const working = hasWorkingMarker()
+      lastWorking = working
+      if (!working) {
+        renderTps(0, false)
+      } else {
+        const reset = appThroughput()
+        renderTps(reset === null ? 0 : reset, reset === null)
+      }
+      renderWorking(working)
       return
     }
     const rate = elapsed < 0.4 ? 0 : grown / elapsed
@@ -643,7 +692,7 @@ function mountDialogConsole() {
     // after one that failed. Left on the gauge it drew a 60%-full, "busy"-coloured
     // bar under a header that said READY, which reads as a machine still working.
     // A rate gauge has to fall to rest when the rate is not being taken.
-    const working = isWorking()
+    const working = marked || now < rateHoldUntil
     // 开工的那一刻强制重扫一次：状态行可能刚刚才出现，等下一次 1 秒轮询
     // 会让表头空上半秒到一秒，看起来就是"没有读数"。
     if (working && !lastWorking) {
@@ -656,10 +705,6 @@ function mountDialogConsole() {
     else renderTps(reported === null ? measured : reported, reported === null)
     renderWorking(working)
 
-    // The fader follows the harness when the harness is what moved. Cheap — one
-    // query and a string compare — and it rides an interval that is already
-    // running rather than adding a second timer.
-    syncFromApp()
   }
 
   // The meter is driven by observed growth, so it needs no cooperation from the
@@ -761,7 +806,7 @@ function mountDialogConsole() {
    * would drag, watch it jump home, and conclude the control is broken.
    */
   function syncFromApp() {
-    if (driving) return
+    if (driving || pointerActive) return
 
     // Availability first: a model without an effort setting has no suffix, and
     // the fader has to stop offering one. The model trigger is found by its own
@@ -787,32 +832,86 @@ function mountDialogConsole() {
     paint()
   }
 
-  /** Paint the fader and its readout for one detent. */
-  function paint() {
-    const stop = LOAD_STOPS[index]
-    const fraction = stop.load
+  /** 当前视觉滑块位置与阻尼弹簧物理状态（只在滑动/归位时跑 rAF，静止零开销）。 */
+  let visualFraction = LOAD_STOPS[0].load
+  let targetFraction = LOAD_STOPS[0].load
+  let visualVelocity = 0
+  let sliderRaf = 0
+  let sliderLastAt = 0
+  let kickTimer = null
 
-    loadNow.textContent = stop.label
-    // The percentage is carried on the slider itself rather than printed, so the
-    // row stays quiet while the value is still available to anything that reads
-    // the DOM.
-    track.setAttribute('aria-valuenow', String(index))
-    track.setAttribute('aria-valuetext', stop.label)
-    load.setAttribute('data-550c-load', String(Math.round(fraction * 100)))
+  function stopLabel(stop) {
+    return stop.label
+  }
 
-    // Light the blocks up to the load, and leave the rest dark: the boundary
-    // between the two IS the reading, which is why the handle is only a marker
-    // on top of it rather than the thing carrying the value.
-    const lit = Math.round(fraction * LOAD_CELLS)
+  /** 将连续位置渲染到斜切格、游标与热度色阶（拖拽过程逐格跟手，零跳变）。 */
+  function renderVisualFraction(fraction, activeIndex) {
+    const clamped = Math.max(0, Math.min(1, fraction))
+    const lit = Math.round(clamped * LOAD_CELLS)
     for (let position = 0; position < LOAD_CELLS; position += 1) {
       cellNodes[position].dataset.lit = position < lit ? '1' : '0'
     }
-    thumb.style.left = Math.round(fraction * 100) + '%'
-    // The level attribute is what the stylesheet keys the colour ladder and the
-    // pulse off, so "how loaded is it" is expressed once, in the DOM, and the
-    // CSS owns every visual consequence.
-    const level = fraction >= 0.9 ? 'max' : fraction >= 0.6 ? 'high' : fraction >= 0.4 ? 'mid' : 'low'
+    thumb.style.left = (clamped * 100).toFixed(2) + '%'
+    for (let position = 0; position < notchNodes.length; position += 1) {
+      notchNodes[position].dataset.active = position === activeIndex ? '1' : '0'
+      notchNodes[position].dataset.passed = position < activeIndex ? '1' : '0'
+    }
+    const level = activeIndex >= 3 ? 'max' : activeIndex === 2 ? 'high' : activeIndex === 1 ? 'mid' : 'low'
     for (const node of [load, track]) node.setAttribute('data-550c-level', level)
+  }
+
+  /** 档位切换瞬间的机械微振回弹（仅视觉脉冲，不触发布局回流）。 */
+  function kickDetent() {
+    load.setAttribute('data-detent-kick', '1')
+    if (kickTimer !== null) window.clearTimeout(kickTimer)
+    kickTimer = window.setTimeout(() => {
+      kickTimer = null
+      load.removeAttribute('data-detent-kick')
+    }, 150)
+  }
+
+  /** 弹簧阻尼跟随循环：拖拽时紧跟手指并带机械阻尼，松手后平滑落入卡槽。 */
+  function ensureSliderMotion() {
+    if (sliderRaf !== 0 || cancelled) return
+    sliderLastAt = performance.now()
+    const step = (now) => {
+      sliderRaf = 0
+      if (cancelled || unavailable) return
+      const dt = Math.min(0.032, Math.max(0.004, (now - sliderLastAt) / 1000))
+      sliderLastAt = now
+      const stiffness = pointerActive ? 360 : 280
+      const damping = pointerActive ? 34 : 26
+      const force = (targetFraction - visualFraction) * stiffness - visualVelocity * damping
+      visualVelocity += force * dt
+      visualFraction += visualVelocity * dt
+      if (Math.abs(targetFraction - visualFraction) < 0.0012 && Math.abs(visualVelocity) < 0.004) {
+        visualFraction = targetFraction
+        visualVelocity = 0
+        renderVisualFraction(visualFraction, index)
+        return
+      }
+      renderVisualFraction(visualFraction, index)
+      sliderRaf = window.requestAnimationFrame(step)
+    }
+    sliderRaf = window.requestAnimationFrame(step)
+  }
+
+  /** Paint the fader and its readout for one detent. */
+  function paint(animate) {
+    const stop = LOAD_STOPS[index]
+    const label = stopLabel(stop)
+    loadNow.textContent = label
+    track.setAttribute('aria-valuenow', String(index))
+    track.setAttribute('aria-valuetext', label)
+    load.setAttribute('data-550c-load', String(Math.round(stop.load * 100)))
+    targetFraction = stop.load
+    if (animate === true && !document.hidden) {
+      ensureSliderMotion()
+    } else {
+      visualFraction = stop.load
+      visualVelocity = 0
+      renderVisualFraction(visualFraction, index)
+    }
   }
 
   /**
@@ -978,30 +1077,28 @@ function mountDialogConsole() {
     }
   }
 
-  function select(next, apply) {
-    // A control for a setting this model does not have must not move: painting a
-    // detent would state a level the harness is not at, which is the whole bug
-    // this state exists to avoid.
+  function select(next, apply, animate) {
     if (unavailable) return
-    index = Math.max(0, Math.min(LOAD_STOPS.length - 1, next))
-    paint()
-    // Not awaited: the detent should move under the hand, and setting the app's
-    // value takes a few frames while its menus render. `applyLevel` serialises
-    // those drives, so dragging does not start one per step.
+    const clamped = Math.max(0, Math.min(LOAD_STOPS.length - 1, next))
+    const changed = clamped !== index
+    index = clamped
+    if (changed) kickDetent()
+    paint(animate !== false)
     if (apply === true) void applyLevel(LOAD_STOPS[index])
   }
 
-  // No trigger and no panel to open or dismiss: the fader is always on screen,
-  // so the only handlers it needs are the ones that move it.
+  // 磁吸卡槽阻尼算法：靠近任一档位（±9.5%）时施加三次平滑磁吸阻力（0.28× 降速贴合），
+  // 推过阻力阈值后丝滑滑出到下一卡槽；松手时弹簧阻尼精准落定。
+  let pointerActive = false
+  let wheelLockUntil = 0
 
-  // Pointer handling on the track: press and drag, which is what a rheostat is.
-  // Snapping to detents on release keeps the control honest to the four levels
-  // the harness actually has.
-  const trackIndexAt = (clientX) => {
+  const rawFractionAt = (clientX) => {
     const rect = track.getBoundingClientRect()
-    if (rect.width === 0) return index
-    const fraction = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
-    // The detents sit at their own load positions, so pick the nearest one.
+    if (rect.width === 0) return LOAD_STOPS[index].load
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
+  }
+
+  const nearestDetentIndex = (fraction) => {
     let best = 0
     let bestDistance = Infinity
     for (let position = 0; position < LOAD_STOPS.length; position += 1) {
@@ -1014,35 +1111,93 @@ function mountDialogConsole() {
     return best
   }
 
+  const applyDetentDamping = (raw) => {
+    const nearest = nearestDetentIndex(raw)
+    const center = LOAD_STOPS[nearest].load
+    const dist = raw - center
+    const radius = 0.095
+    if (Math.abs(dist) >= radius) return { damped: raw, detent: nearest }
+    const u = dist / radius
+    return { damped: center + dist * (0.28 + 0.72 * u * u), detent: nearest }
+  }
+
+  const trackDrag = (clientX) => {
+    const raw = rawFractionAt(clientX)
+    const { damped, detent } = applyDetentDamping(raw)
+    const changed = detent !== index
+    index = detent
+    if (changed) {
+      const stop = LOAD_STOPS[index]
+      const label = stopLabel(stop)
+      loadNow.textContent = label
+      track.setAttribute('aria-valuenow', String(index))
+      track.setAttribute('aria-valuetext', label)
+      load.setAttribute('data-550c-load', String(Math.round(stop.load * 100)))
+      kickDetent()
+    }
+    targetFraction = Math.max(0.02, Math.min(0.99, damped))
+    ensureSliderMotion()
+  }
+
   track.addEventListener('pointerdown', (event) => {
     if (unavailable) return
     event.preventDefault()
+    track.focus({ preventScroll: true })
     track.setPointerCapture(event.pointerId)
-    select(trackIndexAt(event.clientX), false)
+    pointerActive = true
+    track.dataset.dragging = '1'
+    trackDrag(event.clientX)
   })
   track.addEventListener('pointermove', (event) => {
     if (!track.hasPointerCapture(event.pointerId)) return
-    select(trackIndexAt(event.clientX), false)
+    trackDrag(event.clientX)
   })
   track.addEventListener('pointerup', (event) => {
-    if (track.hasPointerCapture(event.pointerId)) track.releasePointerCapture(event.pointerId)
-    select(trackIndexAt(event.clientX), true)
+    if (!track.hasPointerCapture(event.pointerId)) return
+    track.releasePointerCapture(event.pointerId)
+    pointerActive = false
+    delete track.dataset.dragging
+    const finalIndex = nearestDetentIndex(rawFractionAt(event.clientX))
+    select(finalIndex, true, true)
   })
+
+  track.addEventListener('lostpointercapture', () => {
+    if (!pointerActive) return
+    pointerActive = false
+    delete track.dataset.dragging
+    const position = appEffortIndex()
+    select(position !== null ? position : index, false, true)
+  })
+
+  // 鼠标滚轮精细步进档位（带 160ms 防抖避免触控板连跳）
+  track.addEventListener('wheel', (event) => {
+    if (unavailable) return
+    event.preventDefault()
+    const now = performance.now()
+    if (now < wheelLockUntil) return
+    wheelLockUntil = now + 160
+    const delta = event.deltaY < 0 || event.deltaX > 0 ? 1 : -1
+    select(index + delta, true, true)
+  }, { passive: false })
 
   // Keyboard, so the control is not mouse-only.
   track.addEventListener('keydown', (event) => {
     if (unavailable) return
-    if (event.key === 'ArrowLeft') {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
       event.preventDefault()
-      select(index - 1, true)
+      select(index - 1, true, true)
     }
-    if (event.key === 'ArrowRight') {
+    if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
       event.preventDefault()
-      select(index + 1, true)
+      select(index + 1, true, true)
+    }
+    if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault()
+      select(event.key === 'Home' ? 0 : LOAD_STOPS.length - 1, true, true)
     }
   })
 
-  paint()
+  paint(false)
 
   /* ── the boot ──────────────────────────────────────────────────────── */
 
@@ -1075,7 +1230,11 @@ function mountDialogConsole() {
 
   const stop = () => {
     if (window[CONSOLE_SLOT] === stop) window[CONSOLE_SLOT] = null
+    window.__dsh550cLiveTps = null
+    try { window.dispatchEvent(new CustomEvent('dsh550c:tps', { detail: null })) } catch { /* ignore */ }
     cancelled = true
+    if (sliderRaf !== 0) window.cancelAnimationFrame(sliderRaf)
+    if (kickTimer !== null) window.clearTimeout(kickTimer)
     window.clearInterval(tpsTimer)
     observer.disconnect()
     // A drive may still be in flight when the skin is switched off, so the

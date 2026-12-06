@@ -295,7 +295,7 @@ test('the stylesheet is fully scoped to the skin attribute', () => {
       // The skin's own furniture is created only while the skin is on, so its
       // classes are self-scoping.
       if (/\.c-[a-z-]+/.test(part)) continue
-      if (part.startsWith('html[data-550c]')) continue
+      if (/^html\[data-550c(?:=(?:'[^']+'|"[^"]+"))?\]/.test(part)) continue
       unscoped.push(part)
     }
   }

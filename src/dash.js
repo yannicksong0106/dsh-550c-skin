@@ -59,6 +59,8 @@ function mountDashboard() {
     link: 'PROBING',
     rtt: null,
     tps: null,
+    tpsWorking: false,
+    tpsEstimated: false,
     cpu: 0,
     source: 'ticks',
     self: 0,
@@ -82,24 +84,22 @@ function mountDashboard() {
   /* ── the block itself ─────────────────────────────────────────────────── */
   const root = make('div', 'c-dash')
 
-  /* 550C 字标：和对话框左上角同一套 4×5 单元字形。 */
+  /* 顶部主标：550C 4×5 像素字标。 */
   const GLYPHS = {
     5: ['████', '█···', '███·', '···█', '████'],
     0: ['·██·', '█··█', '█··█', '█··█', '·██·'],
     C: ['·███', '█···', '█···', '█···', '·███'],
   }
   const mark = make('div', 'c-mark c-dash-mark', root)
-  {
-    const order = ['5', '5', '0', 'C']
-    const rows = Array.from({ length: 5 }, (_, row) => order.map((glyph) => GLYPHS[glyph][row]).join(' '))
-    mark.style.setProperty('--cols', String(rows[0].length))
-    for (const row of rows) {
-      for (const char of row) {
-        const cell = document.createElement('span')
-        cell.className = 'c-cell'
-        if (char === '·' || char === ' ') cell.dataset.on = '0'
-        mark.appendChild(cell)
-      }
+  const order = ['5', '5', '0', 'C']
+  const rows = Array.from({ length: 5 }, (_, row) => order.map((glyph) => GLYPHS[glyph][row]).join(' '))
+  mark.style.setProperty('--cols', String(rows[0].length))
+  for (const row of rows) {
+    for (const char of row) {
+      const cell = document.createElement('span')
+      cell.className = 'c-cell'
+      if (char === '·' || char === ' ') cell.dataset.on = '0'
+      mark.appendChild(cell)
     }
   }
 
@@ -182,7 +182,7 @@ function mountDashboard() {
     ])
   }
 
-  /** 配色从皮肤 token 读，不写死 —— 纸白主题下写死的琥珀会糊在米色上。 */
+  /** 配色从皮肤 token 读，不写死；纸白亮色用深琥珀强化正半球点阵对比度。 */
   const palette = { amber: '#e8a020', bright: '#ffd08a' }
   const hexToRgba = (hex, alpha) => {
     const value = hex.replace('#', '')
@@ -192,26 +192,37 @@ function mountDashboard() {
     return 'rgba(' + ((num >> 16) & 255) + ',' + ((num >> 8) & 255) + ',' + (num & 255) + ',' + alpha + ')'
   }
   const readPalette = () => {
+    const isLight = document.documentElement.getAttribute('data-550c-tone') === 'light'
     const style = getComputedStyle(document.documentElement)
     palette.amber = style.getPropertyValue('--c-amber').trim() || palette.amber
-    palette.bright = style.getPropertyValue('--c-amber-b').trim() || palette.bright
+    palette.bright =
+      style.getPropertyValue(isLight ? '--c-amber-d' : '--c-amber-b').trim() || palette.bright
   }
   readPalette()
 
   let ctx2d = null
   let size = 0
+  let canvasW = 0
+  let canvasH = 0
+  let forceRedraw = true
   const staticLayer = document.createElement('canvas')
+  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)')
+
   const resize = () => {
     const rect = canvas.getBoundingClientRect()
     dpr = Math.min(2, window.devicePixelRatio || 1)
-    const measured = Math.round(rect.width * dpr)
+    const measuredW = Math.round(rect.width * dpr)
+    const measuredH = Math.round(rect.height * dpr)
     // 面板开合、两栏切换、滚动条进出，都会让这一刻量到个位数甚至 0。
     // 照着一个 0/1px 的测量重烘一次画布，就是"地球直接消失"——而且它不会自愈，
     // 因为之后宽度不变就没人再来量。所以小于 40 一律沿用上一次的量。
-    if (measured >= 40) size = measured
-    else if (size === 0) size = Math.round(144 * dpr)
-    canvas.width = size
-    canvas.height = size
+    if (measuredW >= 40) canvasW = measuredW
+    else if (canvasW === 0) canvasW = Math.round(144 * dpr)
+    if (measuredH >= 40) canvasH = measuredH
+    else if (canvasH === 0) canvasH = canvasW
+    size = Math.min(canvasW, canvasH)
+    canvas.width = canvasW
+    canvas.height = canvasH
     ctx2d = canvas.getContext('2d')
     // 球体底光和外圈是不动的，预渲染一次；每帧只画点云，
     // 否则每帧两次 createRadialGradient + 一次 arc 描边都在抢主线程。
@@ -234,24 +245,28 @@ function mountDashboard() {
 
   const drawGlobe = (ms) => {
     if (ctx2d === null || size === 0) return
+    const cx = canvasW / 2
+    const cy = canvasH / 2
     const half = size / 2
     const radius = half - size * 0.06
-    ctx2d.clearRect(0, 0, size, size)
-    ctx2d.drawImage(staticLayer, 0, 0)
+    ctx2d.clearRect(0, 0, canvasW, canvasH)
+    ctx2d.save()
+    ctx2d.translate(cx, cy)
+    ctx2d.drawImage(staticLayer, -half, -half)
     const theta = ((ms * 0.009) * Math.PI) / 180
     for (let index = 0; index < dots.length; index += 1) {
       const lat = dots[index][0]
       const lon = dots[index][1]
       const facing = Math.cos(lon + theta)
       if (facing <= 0) continue
-      const x = half + Math.sin(lon + theta) * Math.cos(lat) * radius
-      const y = half - Math.sin(lat) * radius
+      const x = Math.sin(lon + theta) * Math.cos(lat) * radius
+      const y = -Math.sin(lat) * radius
       ctx2d.globalAlpha = 0.16 + 0.66 * facing
       ctx2d.fillStyle = facing > 0.62 ? palette.bright : palette.amber
       const dot = (size / 180) * (1.5 + 1.7 * facing)
       ctx2d.fillRect(x, y, dot, dot)
     }
-    ctx2d.globalAlpha = 1
+    ctx2d.restore()
   }
 
   /* ── readouts ─────────────────────────────────────────────────────────── */
@@ -328,18 +343,41 @@ function mountDashboard() {
     matrix.style.lineHeight = Math.round(size * 1.3) + 'px'
   }
 
+  /** 从对话框控制台同步实时吐字速率（由 dialog.js 维护）。 */
+  const syncLiveTps = () => {
+    const liveTps = window.__dsh550cLiveTps
+    if (liveTps && typeof liveTps === 'object' && Date.now() - (liveTps.at || 0) < 4000 && liveTps.working) {
+      state.tpsWorking = true
+      state.tps = typeof liveTps.rate === 'number' && liveTps.rate >= 0.05 ? liveTps.rate : null
+      state.tpsEstimated = Boolean(liveTps.estimated)
+    } else {
+      state.tpsWorking = false
+      state.tps = null
+      state.tpsEstimated = false
+    }
+  }
+
   const renderState = () => {
+    syncLiveTps()
     clock.textContent = new Date().toTimeString().slice(0, 8)
     globeSpeed.textContent = '9.0\u00B0/s'
 
     linkState.textContent = state.link
     linkState.dataset.tone = state.link === 'ESTABLISHED' ? 'ok' : 'bad'
     linkValue.textContent = state.rtt === null ? '--' : state.rtt + ' ms'
-    linkSub.textContent = state.link === 'ESTABLISHED' ? 'host route \u00B7 1.5s poll' : 'no answer from host'
+    linkSub.textContent = state.link === 'ESTABLISHED' ? 'host route \u00B7 1s poll' : 'no answer from host'
 
-    upState.textContent = state.tps === null ? 'IDLE' : 'ACTIVE'
-    upValue.textContent = state.tps === null ? '--' : state.tps.toFixed(1) + ' t/s'
-    upSub.textContent = state.tps === null ? 'waiting for a turn' : 'model stream'
+    const tpsActive = state.tps !== null || state.tpsWorking
+    upState.textContent = state.tps !== null ? 'ACTIVE' : state.tpsWorking ? 'WORKING' : 'IDLE'
+    upState.dataset.tone = tpsActive ? 'ok' : 'idle'
+    upValue.textContent =
+      state.tps !== null
+        ? (state.tpsEstimated ? '~' : '') + state.tps.toFixed(1) + ' t/s'
+        : state.tpsWorking ? '...' : '--'
+    upSub.textContent =
+      state.tps !== null
+        ? (state.tpsEstimated ? 'estimated stream' : 'model stream')
+        : state.tpsWorking ? 'awaiting first token' : 'waiting for a turn'
 
     if (state.threads > 0) {
       fitMatrix()
@@ -403,30 +441,33 @@ function mountDashboard() {
   let lastDraw = 0
   let dpr = 1
   const syncCanvasSize = () => {
-    const cssWidth = canvas.getBoundingClientRect().width
-    if (!(cssWidth > 24)) return false
-    const wanted = Math.round(cssWidth * dpr)
-    if (Math.abs(canvas.width - wanted) > 2) {
+    const rect = canvas.getBoundingClientRect()
+    if (!(rect.width > 24) || !(rect.height > 24)) return false
+    const wantedW = Math.round(rect.width * dpr)
+    const wantedH = Math.round(rect.height * dpr)
+    if (Math.abs(canvas.width - wantedW) > 2 || Math.abs(canvas.height - wantedH) > 2) {
       resize()
-      lastCanvasWidth = cssWidth
+      lastCanvasWidth = rect.width
     }
     return size > 2
   }
 
-  const frame = (ms) => {
+  const frame = () => {
     raf = window.requestAnimationFrame(frame)
-    // 30fps 足够（点云本身是静的），而且侧边栏不可见时完全停手 —— 拖动宽度、
-    // 开合面板都在这条路径上，多画一帧就多一次合成。
+    // 静止巡航 24fps 控耗；后台/隐藏/功能页/地球关闭时零绘制。
     if (document.visibilityState !== 'visible') return
-    if (!root.isConnected) return
-    if (ms - lastDraw < 42) return
+    if (!root.isConnected || root.dataset.compact === '1' || root.dataset.collapsed === '1' || root.dataset.hideGlobe === '1') return
+    const now = performance.now()
+    if (reducedMotion && reducedMotion.matches && lastDraw > 0 && !forceRedraw) return
+    if (!forceRedraw && lastDraw > 0 && now - lastDraw < 42) return
     // 布局正在变化时不要抢帧：开合面板/拖宽度的动画期间，画布重绘会直接
     // 变成掉帧。
     if (dragging) return
-    if (ms - lastResizeAt < 320) return
-    lastDraw = ms
+    if (!forceRedraw && lastDraw > 0 && now - lastResizeAt < 320) return
+    lastDraw = now
+    forceRedraw = false
     // 画布尺寸可能因为面板开合、DPR 变化而落后；尺寸不对就先修，再画。
-    if (syncCanvasSize()) drawGlobe(ms)
+    if (syncCanvasSize()) drawGlobe(now)
   }
 
   /* ── mount / re-mount ─────────────────────────────────────────────────── */
@@ -727,10 +768,34 @@ function mountDashboard() {
     if (!root.isConnected) attach()
   }, 500)
 
+  // 550C 配色切换时原地刷新色板与画布，不销毁重建仪表。
+  const themeObserver = new MutationObserver(() => {
+    readPalette()
+    resize()
+    forceRedraw = true
+    if (root.isConnected && root.dataset.hideGlobe !== '1') drawGlobe(performance.now())
+  })
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-550c', 'data-550c-tone'] })
+
+  // 实时吐字速率变化时即时刷新右栏「UPLINK」，不等 1s 定时器。
+  const onTps = () => {
+    if (!document.hidden && root.isConnected && root.dataset.compact !== '1' && root.dataset.collapsed !== '1') {
+      renderState()
+    }
+  }
+  window.addEventListener('dsh550c:tps', onTps)
+
   resize()
   renderState()
-  void poll()
-  pollTimer = window.setInterval(() => { void poll(); renderState() }, 1000)
+  const isDashVisible = () =>
+    !document.hidden && root.isConnected && root.dataset.compact !== '1' && root.dataset.collapsed !== '1'
+  const needsHostPoll = () => root.dataset.hideLink !== '1' || root.dataset.hideSystem !== '1'
+  if (isDashVisible() && needsHostPoll()) void poll()
+  pollTimer = window.setInterval(() => {
+    if (!isDashVisible()) return
+    if (needsHostPoll()) void poll()
+    renderState()
+  }, 1000)
   raf = window.requestAnimationFrame(frame)
 
   const stop = () => {
@@ -741,7 +806,8 @@ function mountDashboard() {
       window.__dsh550cDashEnabled = false
     }
     observer.disconnect()
-    paletteObserver.disconnect()
+    themeObserver.disconnect()
+    window.removeEventListener('dsh550c:tps', onTps)
     if (attachTimer !== null) window.clearTimeout(attachTimer)
     if (fitTimer !== null) window.clearTimeout(fitTimer)
     if (sizeObserver !== null) sizeObserver.disconnect()

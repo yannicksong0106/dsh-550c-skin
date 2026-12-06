@@ -33,6 +33,8 @@ runInContext(
       schemeOfTheme,
       tokensFor,
       skinTokensFor,
+      publicTokensFor,
+      PUBLIC_TOKEN_NAMES,
       lightnessOverlay,
       lightnessRange,
       LIGHTNESS_MAX,
@@ -64,13 +66,103 @@ const REQUIRED = [
   '--shiki-token-string',
 ]
 
-test('five schemes, unique ids, unique theme ids', () => {
-  assert.equal(p.schemes.length, 5)
-  const ids = p.schemes.map((scheme) => scheme.id)
+/** The stable tokens another plugin is allowed to consume. */
+const PUBLIC = [
+  '--dsh-550c-accent', '--dsh-550c-accent-strong', '--dsh-550c-accent-dim',
+  '--dsh-550c-bg', '--dsh-550c-panel', '--dsh-550c-border',
+  '--dsh-550c-text', '--dsh-550c-text-secondary', '--dsh-550c-text-tertiary',
+  '--dsh-550c-selection-bg', '--dsh-550c-selection-text',
+  '--dsh-550c-code-bg', '--dsh-550c-code-text',
+  '--dsh-550c-diff-add-bg', '--dsh-550c-diff-add-text',
+  '--dsh-550c-diff-del-bg', '--dsh-550c-diff-del-text',
+  '--dsh-550c-error', '--dsh-550c-error-bg', '--dsh-550c-scanline',
+  '--dsh-550c-font-body', '--dsh-550c-font-code', '--dsh-550c-font-terminal',
+  '--dsh-550c-font-hud',
+]
+
+/** Parse the hex/rgba forms emitted by the public palette. */
+function parseColor(value) {
+  const hex = /^#([0-9a-f]{6})$/i.exec(value)
+  if (hex !== null) return hex[1].match(/../g).map((pair) => parseInt(pair, 16))
+  const rgba = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/.exec(value)
+  assert.ok(rgba !== null, `unsupported colour value: ${value}`)
+  const alpha = Number(rgba[4])
+  assert.ok(alpha >= 0 && alpha <= 1, `alpha out of range: ${value}`)
+  return [Number(rgba[1]), Number(rgba[2]), Number(rgba[3])]
+}
+
+/** Composite an rgba foreground over an opaque ground. */
+function composite(value, ground) {
+  const color = parseColor(value)
+  const alpha = /^rgba/.test(value) ? Number(value.match(/,([\d.]+)\)$/)[1]) : 1
+  return color.map((channel, index) => Math.round(channel * alpha + ground[index] * (1 - alpha)))
+}
+
+test('the public contract is complete, stable and well-formed', () => {
+  assert.deepEqual(Array.from(p.PUBLIC_TOKEN_NAMES), PUBLIC, 'the public token list is a contract and may not drift')
+  for (const scheme of p.schemes) {
+    const tokens = p.skinTokensFor(scheme)
+    for (const name of PUBLIC) assert.ok(name in tokens, `${scheme.id}: public token missing ${name}`)
+    assert.deepEqual(Object.keys(p.publicTokensFor(scheme, 'sans')), PUBLIC)
+    for (const name of PUBLIC.filter((entry) => !entry.includes('font'))) {
+      const value = tokens[name]
+      assert.equal(typeof value, 'string')
+      assert.ok(!/NaN|undefined/.test(value), `${scheme.id}: ${name} is ${value}`)
+      parseColor(value)
+    }
+    // A CSS custom property with a misspelt colour is accepted by setProperty and
+    // then resolves to nothing, which is the silent failure this guards.
+    assert.match(tokens['--dsh-550c-font-code'], /monospace$/)
+    assert.match(tokens['--dsh-550c-font-terminal'], /monospace$/)
+    assert.match(tokens['--dsh-550c-font-hud'], /monospace$/)
+  }
+})
+
+test('public foreground/background pairs keep WCAG AA contrast', () => {
+  for (const scheme of p.schemes) {
+    const tokens = p.skinTokensFor(scheme)
+    const ground = parseColor(tokens['--dsh-550c-bg'])
+    const pairs = [
+      ['text', 'bg'], ['text-secondary', 'panel'], ['selection-text', 'selection-bg'],
+      ['code-text', 'code-bg'], ['diff-add-text', 'diff-add-bg'],
+      ['diff-del-text', 'diff-del-bg'], ['error', 'error-bg'],
+    ]
+    for (const [ink, surface] of pairs) {
+      const fg = composite(tokens[`--dsh-550c-${ink}`], ground)
+      const bg = composite(tokens[`--dsh-550c-${surface}`], ground)
+      const toHex = (rgb) => '#' + rgb.map((value) => value.toString(16).padStart(2, '0')).join('')
+      const ratio = contrast(toHex(fg), toHex(bg))
+      assert.ok(ratio >= 4.5, `${scheme.id}: ${ink} on ${surface} only reaches ${ratio.toFixed(2)}:1`)
+    }
+  }
+})
+
+test('body font is a preference while code, terminal and HUD stay monospace', () => {
+  for (const scheme of p.schemes) {
+    const sans = p.skinTokensFor(scheme, 'sans')
+    const mono = p.skinTokensFor(scheme, 'mono')
+    assert.notEqual(sans['--dsh-550c-font-body'], mono['--dsh-550c-font-body'])
+    assert.match(sans['--dsh-550c-font-body'], /sans-serif$/)
+    assert.match(mono['--dsh-550c-font-body'], /monospace$/)
+    for (const name of ['--dsh-550c-font-code', '--dsh-550c-font-terminal', '--dsh-550c-font-hud']) {
+      assert.equal(sans[name], mono[name], `${scheme.id}: ${name} must not follow the body preference`)
+    }
+  }
+})
+
+test('closing the skin retracts every public token', () => {
+  const client = readFileSync(resolve(root, 'src/client.js'), 'utf8')
+  assert.match(client, /PUBLIC_TOKEN_NAMES\.concat\(Object\.keys\(skinTokensFor\(scheme\)\)\)/)
+  assert.match(client, /root\.style\.removeProperty\(name\)/)
+})
+
+test('the supported schemes have unique ids and unique theme ids', () => {
+  const ids = Array.from(p.schemes, (scheme) => scheme.id)
+  assert.deepEqual(ids, ['white', 'amber', 'green', 'cyan', 'paper'])
   assert.equal(new Set(ids).size, ids.length, 'scheme ids must be unique')
   const themeIds = p.schemes.map((scheme) => p.themeId(scheme))
   assert.equal(new Set(themeIds).size, themeIds.length, 'registered theme ids must be unique')
-  for (const id of themeIds) assert.match(id, /^550c-[a-z]+$/)
+  for (const id of themeIds) assert.match(id, /^550c-[a-z-]+$/)
 })
 
 test('the default scheme is white, and is the one the row offers first', () => {
@@ -122,7 +214,7 @@ test('every scheme reaches the shell surfaces and ink', () => {
   }
 })
 
-test('the five schemes are actually different palettes', () => {
+test('the schemes are actually different palettes', () => {
   const seen = new Map()
   for (const scheme of p.schemes) {
     const ladder = p.tokensFor(scheme)
@@ -132,18 +224,18 @@ test('the five schemes are actually different palettes', () => {
   }
 })
 
-test('ink is legible against the surface it sits on', () => {
-  /** WCAG relative luminance, for the contrast assertion below. */
-  const luminance = (hex) => {
-    const parts = hex.replace('#', '').match(/../g).map((pair) => parseInt(pair, 16) / 255)
-    const [r, g, b] = parts.map((channel) => (channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4))
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-  }
-  const contrast = (a, b) => {
-    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
-    return (hi + 0.05) / (lo + 0.05)
-  }
+/** Relative luminance of an sRGB hex colour. */
+const luminance = (hex) => {
+  const parts = hex.replace('#', '').match(/../g).map((pair) => parseInt(pair, 16) / 255)
+  const [r, g, b] = parts.map((channel) => (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+const contrast = (a, b) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
 
+test('ink is legible against the surface it sits on', () => {
   for (const scheme of p.schemes) {
     const ladder = p.tokensFor(scheme)
     const base = ladder['--dsw-alias-bg-base']
@@ -155,6 +247,49 @@ test('ink is legible against the surface it sits on', () => {
     assert.ok(contrast(ladder['--dsw-alias-label-primary'], base) >= 4.5, `${scheme.id}: primary ink on base`)
     assert.ok(contrast(ladder['--dsw-alias-label-primary'], layer) >= 4.5, `${scheme.id}: primary ink on layer-1`)
     assert.ok(contrast(ladder['--dsw-alias-label-secondary'], base) >= 4.5, `${scheme.id}: secondary ink on base`)
+    assert.ok(contrast(ladder['--dsw-alias-label-tertiary'], base) >= 4.5, `${scheme.id}: tertiary ink on base`)
+  }
+})
+
+test('coding syntax and diff channels stay distinct in every scheme', () => {
+  for (const scheme of p.schemes) {
+    const ladder = p.tokensFor(scheme)
+    const pub = p.publicTokensFor(scheme, 'sans')
+    const coreSyntax = [
+      ladder['--shiki-token-comment'],
+      ladder['--shiki-token-keyword'],
+      ladder['--shiki-token-function'],
+      ladder['--shiki-token-constant'],
+      ladder['--shiki-token-string'],
+      ladder['--shiki-token-parameter'],
+    ].map((value) => value.toLowerCase())
+    assert.equal(
+      new Set(coreSyntax).size,
+      coreSyntax.length,
+      `${scheme.id}: core Shiki syntax tokens must all be distinct (${coreSyntax.join(', ')})`,
+    )
+    assert.notEqual(
+      pub['--dsh-550c-diff-add-text'].toLowerCase(),
+      pub['--dsh-550c-diff-del-text'].toLowerCase(),
+      `${scheme.id}: diff add and del ink must differ`,
+    )
+    assert.notEqual(
+      pub['--dsh-550c-diff-add-text'].toLowerCase(),
+      pub['--dsh-550c-code-text'].toLowerCase(),
+      `${scheme.id}: diff add ink must separate from plain code ink`,
+    )
+  }
+})
+
+test('plain and highlighted code keep at least 4.5:1 contrast on all schemes', () => {
+  for (const scheme of p.schemes) {
+    const ladder = p.tokensFor(scheme)
+    const ground = ladder['--shiki-background']
+    for (const [name, color] of Object.entries(ladder)) {
+      if (name !== '--shiki-foreground' && !name.startsWith('--shiki-token-')) continue
+      const ratio = contrast(ground, color)
+      assert.ok(ratio >= 4.5, `${scheme.id}: ${name} only reaches ${ratio.toFixed(2)}:1`)
+    }
   }
 })
 
@@ -281,7 +416,7 @@ const hexChannels = (hex) => {
 
 
 /* 亮色主题：tone 必须显式声明，且不吃亮度档位（纸白再抬就糊了）。 */
-test('the paper scheme is the only light one', () => {
+test('only paper is a light scheme', () => {
   const light = p.schemes.filter((scheme) => scheme.tone === 'light')
   assert.equal(light.map((scheme) => scheme.id).join(','), 'paper')
   for (const scheme of p.schemes) {

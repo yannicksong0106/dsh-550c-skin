@@ -175,7 +175,7 @@ test('the remapped tokens are ones DSH actually reads', (t) => {
   assert.deepEqual(dead, [], 'these tokens are remapped but nothing reads them:\n  ' + dead.join('\n  '))
 })
 
-test('the skin adds rows to the page boot owns, and never claims one itself', () => {
+test('the skin registers its own rows, and claims the shared page as an equal', () => {
   // `settings.general.item` is the one ledger every feature package shares, and
   // the boot animation plugin already holds the same order triple there (26/27/28
   // — see the note in src/client.js). Equal orders tie, a stable sort leaves them
@@ -194,24 +194,34 @@ test('the skin adds rows to the page boot owns, and never claims one itself', ()
     'the skin must not inject into the shared General ledger',
   )
 
-  // 设置页现在由 dsh-550c-boot 唯一提供（两边各写一份页壳与子插槽声明，
-  // 改一处要改两处，加新动画时必然漏）。所以本插件：
-  //   · 不再注册 settings.section，也不再声明 children；
-  //   · 不再需要 __dsh550cPageOwner 那面"谁占页面"的旗子；
-  //   · 只往 boot 已经声明好的 settings.550c.item 里加自己的行。
+  // 「550C」页现在是【平等幂等注册】：两边都通过 src/page-contract.js 的协调器 claim，
+  // 谁先加载谁创建页面，后到者只往三个子 slot 里挂自己的行。皮肤单装时自己就是 owner，
+  // 所以「外观」入口不再依赖 boot。
+  //   · 页面注册只走 dsh550cClaimPage，不直接 ctx.slots.register('settings.section')
+  //   · 不再有「谁占页面」的私有旗子（协调对象 __dsh550cSettingsPage 是公开契约）
+  //   · 只往 settings.550c.item 里加自己的行
   assert.equal(
     code.includes("name: 'settings.section'"),
     false,
-    'the skin must not register its own settings page any more — boot owns it',
+    'the page must be registered only through the coordinator, never by hand',
   )
   assert.equal(
     code.includes('__dsh550cPageOwner'),
     false,
-    'the page-ownership flag went away with the page registration',
+    'the private page-ownership flag must stay gone',
+  )
+  assert.ok(
+    code.includes('dsh550cClaimPage(ctx'),
+    'the skin must claim the shared page through the coordinator',
   )
   assert.ok(
     code.includes("ctx.slots.inject('settings.550c.item'"),
-    'its rows must inject into the slot boot declares',
+    'its rows must inject into the look slot',
+  )
+  assert.equal(
+    code.includes("name: 'settings.550c.anim.550c'") || code.includes("name: 'settings.550c.anim.ueg'"),
+    false,
+    'the skin must never register rows into the boot animation slots',
   )
   for (const id of ['skin-550c', 'skin-550c-atmosphere', 'skin-550c-panel', 'skin-550c-furniture', 'skin-550c-update']) {
     assert.ok(code.includes(`id: '${id}'`), `row ${id} must be registered`)
