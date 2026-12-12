@@ -230,17 +230,41 @@ function mountDashboard() {
     staticLayer.height = size
     const sg = staticLayer.getContext('2d')
     const half = size / 2
-    const radius = half - size * 0.06
+    const isUeg = document.documentElement.getAttribute('data-ueg-skin') === 'on'
+    const radius = half - size * (isUeg ? 0.11 : 0.06)
     const shade = sg.createRadialGradient(half - radius * 0.38, half - radius * 0.38, radius * 0.05, half, half, radius)
-    shade.addColorStop(0, hexToRgba(palette.bright, 0.1))
-    shade.addColorStop(1, hexToRgba(palette.amber, 0.02))
+    shade.addColorStop(0, hexToRgba(palette.bright, isUeg ? 0.09 : 0.1))
+    shade.addColorStop(1, hexToRgba(palette.amber, 0.015))
     sg.beginPath()
     sg.arc(half, half, radius, 0, 6.2832)
     sg.fillStyle = shade
     sg.fill()
-    sg.strokeStyle = hexToRgba(palette.amber, 0.22)
+    sg.strokeStyle = hexToRgba(palette.amber, isUeg ? 0.20 : 0.22)
     sg.lineWidth = Math.max(1, size / 180)
     sg.stroke()
+    if (isUeg) {
+      // UEG 航天精密轨道标尺外环 + 四向校准短刻线（纯钛白低透明度，零霓虹感）
+      const lw = Math.max(1, size / 210)
+      sg.save()
+      sg.strokeStyle = hexToRgba(palette.bright, 0.13)
+      sg.lineWidth = lw
+      sg.setLineDash([Math.max(2, size * 0.018), Math.max(4, size * 0.036)])
+      sg.beginPath()
+      sg.arc(half, half, radius * 1.11, 0, 6.2832)
+      sg.stroke()
+      sg.setLineDash([])
+      sg.strokeStyle = hexToRgba(palette.bright, 0.34)
+      sg.beginPath()
+      const t0 = radius * 1.06
+      const t1 = radius * 1.16
+      for (let k = 0; k < 4; k += 1) {
+        const ang = (k * Math.PI) / 2
+        sg.moveTo(half + Math.cos(ang) * t0, half + Math.sin(ang) * t0)
+        sg.lineTo(half + Math.cos(ang) * t1, half + Math.sin(ang) * t1)
+      }
+      sg.stroke()
+      sg.restore()
+    }
   }
 
   const drawGlobe = (ms) => {
@@ -248,7 +272,8 @@ function mountDashboard() {
     const cx = canvasW / 2
     const cy = canvasH / 2
     const half = size / 2
-    const radius = half - size * 0.06
+    const isUeg = document.documentElement.getAttribute('data-ueg-skin') === 'on'
+    const radius = half - size * (isUeg ? 0.11 : 0.06)
     ctx2d.clearRect(0, 0, canvasW, canvasH)
     ctx2d.save()
     ctx2d.translate(cx, cy)

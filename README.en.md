@@ -2,7 +2,7 @@
 
 # dsh-550c-skin
 
-**Repaints the entire DeepSeek Harness shell into a 550C console.**
+**Repaints DeepSeek Harness into a classic 550C phosphor console — or a standalone UEG aerospace command workspace.**
 
 [简体中文](README.md) · [English](README.en.md)
 
@@ -13,13 +13,13 @@
 [![Forks](https://img.shields.io/github/forks/yannicksong0106/dsh-550c-skin?style=flat-square&label=Forks)](https://github.com/yannicksong0106/dsh-550c-skin/forks)
 [![License](https://img.shields.io/github/license/yannicksong0106/dsh-550c-skin?style=flat-square&label=license)](LICENSE)
 
-[Gallery](#-gallery) · [Palettes](#-five-calibrated-palettes) · [Dashboard](#-screen-treatment--right-sidebar-instrument) · [Install](#-install) · [Settings](#-settings-overview) · [Public Contract](#-public-contract--host-yield-protocol) · [Changelog](CHANGELOG.md)
+[Gallery](#-gallery) · [UEG Workspace](#-standalone-ueg-aerospace-skin) · [550C Palettes](#-five-classic-550c-palettes) · [Dashboard](#-screen-treatment--right-sidebar-instrument) · [Install](#-install) · [Settings](#-settings-overview) · [Public Contract](#-public-contract--host-yield-protocol) · [Changelog](CHANGELOG.md)
 
 <br>
 
 <img src="docs/preview-amber.png" alt="550C Amber phosphor console" width="100%" />
 
-<sub>Five coding-calibrated schemes (four phosphor dark modes + warm Paper daylight mode), CRT scan line &amp; vignette, decoupled prose typography, and a live point-cloud globe &amp; CPU instrument panel — matching <code>dsh-550c-boot</code>.</sub>
+<sub>Five coding-calibrated classic 550C schemes (including warm Paper daylight mode, CRT treatment &amp; 16-thread telemetry) plus a brand-new standalone UEG aerospace skin (5 dark/light palettes, live Wandering Earth backdrop, 620ms portable identity workbench &amp; interactive photoreal / 32K GPU particle 3D Earth) — matching <code>dsh-550c-boot</code>.</sub>
 
 </div>
 
@@ -52,7 +52,34 @@
 
 ---
 
-## 🎨 Five Calibrated Palettes
+## 🛰️ Standalone UEG Aerospace Skin
+
+A completely independent modern aerospace visual system with its own dedicated section under **Settings → 550C → 外观 (Look)** — fully isolated from classic 550C CRT scan lines and paired naturally with `dsh-550c-boot`'s three-act UEG boot sequence:
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🪪 620ms Portable Identity Workbench &amp; 5 Palettes</h3>
+      <ul>
+        <li><b>Streaming Access Verification</b>: expanding the left sidebar plays a smooth 620ms <code>UEG ACCESS PERMIT</code> biometric wave → layered mount stream → portable workbench transition</li>
+        <li><b>Expandable Credentials Drawer</b>: compact ID bar stays pinned at top; click anytime to reveal full permit metadata, theme-adaptive QR code, and quick palette dots</li>
+        <li><b>Zero-Flicker 5-Palette Hot-Swap</b>: <b>Deep Black (default) / Deep Blue / Dark Red / Warm Gold / Light Gray (daylight mode)</b> — syncing titlebar, both sidebars, emblem &amp; QR seamlessly</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🌍 Live Wandering Earth &amp; 32K GPU Particle Globe</h3>
+      <ul>
+        <li><b>Thrust-Pole Dynamic Backdrop</b>: bundled Blender-rendered Wandering Earth thrust-pole loop with frameless <code>UEG // COMMAND LINK</code> composer telemetry</li>
+        <li><b>Right-Sidebar <code>UEG // OPS DECK</code></b>: real-time WebGL 3D Wandering Earth with pointer-drag 3D orbit controls and live <code>NEURAL UPLINK</code> waveform</li>
+        <li><b>Dual Render Modes</b>: one-click toggle between <b>Photoreal</b> (atmosphere, city lights &amp; equatorial engine belt) and <b>32,000 Pure GPU Particles</b> with hardware depth sorting</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🎨 Five Classic 550C Palettes
 
 Across all five schemes, Shiki syntax tokens, Git Diff add/del rows, error alerts, selection highlights, and primary/secondary/tertiary text are individually calibrated to clear **WCAG AA (≥ 4.5:1)** for long coding and log-reading sessions. Switch to **off** anytime to restore stock DSH.
 
@@ -121,12 +148,13 @@ All controls live under **Settings → 550C → 外观 (Look)** and apply immedi
 
 | Control | Options |
 | --- | --- |
-| **Scheme** | `off` / `white` / `amber` / `green` / `cyan` / `paper` |
-| **CRT** | `full` / `scan line only` / `vignette only` / `off` |
+| **Standalone UEG Skin** | Dedicated section: master toggle, **5 palettes (Deep Black / Deep Blue / Dark Red / Warm Gold / Light Gray)**, live Earth backdrop, UEG brand swap, command bar &amp; portable sidebar |
+| **Classic 550C Scheme** | `off` / `white` / `amber` / `green` / `cyan` / `paper` |
+| **CRT** | `full` / `scan line only` / `vignette only` / `off` (classic 550C only) |
 | **Panels** | `full` / `sidebar` / `grid` / `off` |
 | **Body type** | `sans` / `mono` (code, terminal &amp; HUD always stay monospace) |
-| **Right dash** | Master switch + individual toggles for globe / link / system |
-| **Brightness** | Slider `-60 … +60` (range adapts automatically to dark vs Paper) |
+| **Right dash** | Master switch + individual toggles for globe / link / system (switches automatically to `UEG // OPS DECK` 3D Wandering Earth in UEG mode) |
+| **Brightness** | Slider `-60 … +60` (range adapts automatically to dark vs light modes) |
 | **Eye care** | `on` / `off` |
 | **Version** | Installed version &amp; live npm update check |
 
@@ -150,7 +178,8 @@ All controls live under **Settings → 550C → 外观 (Look)** and apply immedi
 
 | Version | Date | Highlights |
 | --- | --- | --- |
-| **0.1.0-beta.8** | 2026-12-06 | Equal idempotent page election, stable public `--dsh-550c-*` tokens, WCAG AA coding palettes, font decoupling, external-skin/wallpaper yield protocol |
+| **0.1.0-beta.9** | 2026-12-12 | Standalone UEG aerospace skin: 5 zero-flicker dark/light palettes, 620ms portable identity workbench, live Wandering Earth backdrop, WebGL photoreal &amp; 32K pure GPU particle 3D Earth (with frameless daylight optical rendering), full desktop titlebar/rightbar tone sync |
+| 0.1.0-beta.8 | 2026-12-06 | Equal idempotent page election, stable public `--dsh-550c-*` tokens, WCAG AA coding palettes, font decoupling, external-skin/wallpaper yield protocol |
 | 0.1.0-beta.7 | 2026-11-15 | Keep Look settings row orders inside the `10..59` cross-repo band |
 | 0.1.0-beta.6 | 2026-11-11 | Right sidebar instrument; macOS window-drag and DSH 0.2.2 TPS readout fixes |
 | 0.1.0-beta.5 | 2026-10-28 | Brightness exposure slider + Paper daylight theme + eye care wash |
@@ -202,7 +231,7 @@ Both packages ship a byte-identical `src/page-contract.js` verified by `scripts/
 ## 📌 Known Limitations
 
 - **Desktop updates**: the desktop profile is managed exclusively by the app; the update check guides you to **Settings → Plugins**.
-- **Beta status**: currently `0.1.0-beta.8`; visual refinements continue while the stable public contract stays backwards-compatible.
+- **Beta status**: currently `0.1.0-beta.9`; visual refinements continue while the stable public contract stays backwards-compatible.
 
 ---
 

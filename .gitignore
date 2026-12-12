@@ -1,6 +1,7 @@
 node_modules/
 .verify/
 *.log
+labs/
 
 # 本地开发预览脚本（含未发布试验内容，不进仓库与发布包）
 tools/preview.mjs

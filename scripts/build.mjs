@@ -49,6 +49,7 @@ const parts = [
   `/** src/skin.css, inlined: the style half of the skin. */\nconst SKIN_CSS = ${literal(css)};`,
   read('src/crt.js').trimEnd(),
   read('src/panel.js').trimEnd(),
+  read('src/ueg.js').trimEnd(),
   read('src/dash.js').trimEnd(),
   read('src/dialog.js').trimEnd(),
   // 页面契约（页壳 / tabs / 子 slot / 选举协议）必须排在 client.js 之前：

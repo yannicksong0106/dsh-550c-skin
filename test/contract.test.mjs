@@ -53,7 +53,7 @@ test('a foreign skin retracts palette, ladder, stylesheet and decorations', () =
 test('a wallpaper suspends every full-screen layer in CSS', () => {
   const rule = css.match(/html\[data-550c\]\[data-550c-external='wallpaper'\][^{]*\{([\s\S]*?)\}/)
   assert.ok(rule !== null, 'the wallpaper arbitration rule must exist')
-  for (const layer of ['.c-crt', '.c-grid', '.c-eye', '.c-lift']) {
+  for (const layer of ['.c-crt', '.c-grid', '.c-eye', '.c-lift', '.c-ueg-earth-bg']) {
     assert.ok(rule[0].includes(layer), `wallpaper must suspend ${layer}`)
   }
   assert.match(rule[1], /display:\s*none/)
@@ -104,14 +104,17 @@ function createSkinSandbox(initialPrefs) {
   const notify = (target, kind, attr) => {
     for (const obs of [...observers]) {
       if (!obs.active) continue
-      const matchTarget = obs.target === target || (obs.opts.subtree && isDescendant(obs.target, target))
-      if (!matchTarget) continue
-      if (kind === 'attr') {
-        if (!obs.opts.attributes) continue
-        if (obs.opts.attributeFilter && !obs.opts.attributeFilter.includes(attr)) continue
-      } else if (kind === 'child') {
-        if (!obs.opts.childList) continue
-      }
+      const matched = obs.entries.some((entry) => {
+        const matchTarget = entry.target === target || (entry.opts.subtree && isDescendant(entry.target, target))
+        if (!matchTarget) return false
+        if (kind === 'attr') {
+          if (!entry.opts.attributes) return false
+          if (entry.opts.attributeFilter && !entry.opts.attributeFilter.includes(attr)) return false
+          return true
+        }
+        return kind === 'child' && Boolean(entry.opts.childList)
+      })
+      if (!matched) continue
       obs.cb([{ type: kind === 'attr' ? 'attributes' : 'childList', target, attributeName: attr }], obs)
     }
   }
@@ -232,17 +235,17 @@ function createSkinSandbox(initialPrefs) {
     constructor(cb) {
       this.cb = cb
       this.active = false
-      this.target = null
-      this.opts = {}
+      this.entries = []
     }
     observe(target, opts) {
-      this.target = target
-      this.opts = opts ?? {}
+      this.entries = this.entries.filter((entry) => entry.target !== target)
+      this.entries.push({ target, opts: opts ?? {} })
       this.active = true
       if (!observers.includes(this)) observers.push(this)
     }
     disconnect() {
       this.active = false
+      this.entries = []
       const idx = observers.indexOf(this)
       if (idx >= 0) observers.splice(idx, 1)
     }
@@ -251,12 +254,22 @@ function createSkinSandbox(initialPrefs) {
   const storage = new Map()
   if (initialPrefs) storage.set('dsh-550c-skin:prefs', JSON.stringify(initialPrefs))
 
-  const mounts = { panel: 0, mark: 0, dash: 0 }
-  const activeNodes = { panel: 0, mark: 0, dash: 0 }
+  const mounts = { panel: 0, mark: 0, dash: 0, ueg: 0, uegPalettes: [] }
+  const activeNodes = { panel: 0, mark: 0, dash: 0, ueg: 0 }
   const makeStubMount = (kind) => () => {
     mounts[kind] += 1
     activeNodes[kind] += 1
     return () => { activeNodes[kind] -= 1 }
+  }
+  const makeUegStub = (opts) => {
+    mounts.ueg += 1
+    activeNodes.ueg += 1
+    if (opts?.palette) mounts.uegPalettes.push(opts.palette)
+    return {
+      sync() {},
+      syncPalette(id) { mounts.uegPalettes.push(id) },
+      stop() { activeNodes.ueg -= 1 },
+    }
   }
 
   const windowObj = {
@@ -285,6 +298,7 @@ function createSkinSandbox(initialPrefs) {
     exports: {},
     SKIN_CSS: css,
     mountPanel: makeStubMount('panel'),
+    mountUegExperience: makeUegStub,
     mountDialogConsole: makeStubMount('mark'),
     mountDashboard: makeStubMount('dash'),
   }
@@ -303,17 +317,41 @@ function createSkinSandbox(initialPrefs) {
   new vm.Script(bundle).runInContext(ctxObj)
 
   const effects = []
-  let activeTheme = { id: 'light', colorScheme: 'light' }
+  const registeredThemes = new Map()
+  let activeTheme = { id: 'light', colorScheme: 'light', tokens: {} }
   let preference = 'light'
+  let appliedBodyTokens = []
   const themeListeners = []
+  const applyPresenter = () => {
+    const scheme = activeTheme.colorScheme
+    documentElement.style.colorScheme = scheme
+    documentElement.setAttribute('data-ds-theme-source', scheme)
+    if (scheme === 'dark') body.setAttribute('data-ds-dark-theme', '')
+    else body.removeAttribute('data-ds-dark-theme')
+    for (const k of appliedBodyTokens) body.style.removeProperty(k)
+    appliedBodyTokens = []
+    for (const [k, v] of Object.entries(activeTheme.tokens ?? {})) {
+      body.style.setProperty(k, v)
+      appliedBodyTokens.push(k)
+    }
+  }
   const ctx = {
     theme: {
-      register: () => () => {},
+      register: (def) => {
+        registeredThemes.set(def.id, def)
+        return () => { registeredThemes.delete(def.id) }
+      },
       setTheme: (id) => {
         preference = id
-        if (id === 'light') activeTheme = { id: 'light', colorScheme: 'light' }
-        else if (id === 'dark') activeTheme = { id: 'dark', colorScheme: 'dark' }
-        else activeTheme = { id, colorScheme: id === '550c-paper' ? 'light' : 'dark' }
+        if (id === 'light') activeTheme = { id: 'light', colorScheme: 'light', tokens: {} }
+        else if (id === 'dark') activeTheme = { id: 'dark', colorScheme: 'dark', tokens: {} }
+        else {
+          const def = registeredThemes.get(id)
+          activeTheme = def
+            ? { id: def.id, colorScheme: def.colorScheme, tokens: def.tokens ?? {} }
+            : { id, colorScheme: id === '550c-paper' ? 'light' : 'dark', tokens: {} }
+        }
+        applyPresenter()
         for (const fn of themeListeners) fn()
       },
       getTheme: () => ({ active: activeTheme, preference }),
@@ -427,6 +465,117 @@ test('body[data-we-wallpaper] suspends full-screen layers while preserving palet
     assert.equal(env.documentElement.getAttribute('data-550c'), null)
     assert.equal(env.body.hasAttribute('data-ds-dark-theme'), false, 'light host preference must be restored on skin off')
     assert.equal(env.documentElement.style.colorScheme, 'light')
+  } finally {
+    env.dispose()
+  }
+})
+
+test('UEG skin runs completely independent of 550C CRT/console/panel and yields cleanly to foreign skins', () => {
+  const env = createSkinSandbox({ scheme: 'ueg', uegBackdrop: 'earth', uegBrand: 'on', uegConsole: 'on', uegSidebar: 'on' })
+  try {
+    assert.equal(env.documentElement.getAttribute('data-550c'), 'ueg')
+    assert.equal(env.documentElement.getAttribute('data-ueg-skin'), 'on')
+    assert.equal(env.documentElement.getAttribute('data-ueg-backdrop'), 'earth')
+    assert.equal(env.activeNodes.ueg, 1, 'UEG skin must mount its own standalone runtime')
+    assert.equal(env.body.querySelectorAll('.c-crt').length, 0, 'UEG skin must never mount 550C CRT layer')
+    assert.equal(env.activeNodes.panel, 0, 'UEG skin must never mount 550C panel')
+    assert.equal(env.activeNodes.mark, 0, 'UEG skin must never mount 550C dot-matrix composer')
+    assert.equal(env.activeNodes.dash, 0, 'UEG skin must never mount 550C rightbar dashboard')
+
+    // Foreign skin takes over -> UEG suspends cleanly and restores on yield back.
+    env.documentElement.setAttribute('data-dsh-skin', 'other-skin')
+    assert.equal(env.activeNodes.ueg, 0, 'foreign skin must suspend UEG runtime')
+    assert.equal(env.documentElement.getAttribute('data-ueg-skin'), null)
+    env.documentElement.removeAttribute('data-dsh-skin')
+    assert.equal(env.activeNodes.ueg, 1, 'yielding back must restore UEG runtime cleanly')
+    assert.equal(env.activeNodes.dash, 0, 'yielding back to UEG must not resurrect 550C dashboard')
+    assert.equal(env.documentElement.getAttribute('data-ueg-skin'), 'on')
+
+    // Switching from UEG to classic 550C tears down UEG completely and mounts 550C cleanly.
+    env.window.__dsh550cSetScheme('amber')
+    assert.equal(env.documentElement.getAttribute('data-ueg-skin'), null)
+    assert.equal(env.activeNodes.ueg, 0, 'switching to 550C must tear down UEG runtime')
+    assert.equal(env.body.querySelectorAll('.c-crt').length, 1, 'switching to 550C must mount 550C CRT')
+    assert.equal(env.activeNodes.mark, 1, 'switching to 550C must mount 550C composer')
+    assert.equal(env.activeNodes.dash, 1, 'switching to 550C must mount 550C rightbar dashboard')
+
+    // Switching back to UEG tears down 550C completely and mounts UEG cleanly.
+    env.window.__dsh550cSetScheme('ueg')
+    assert.equal(env.documentElement.getAttribute('data-ueg-skin'), 'on')
+    assert.equal(env.activeNodes.ueg, 1)
+    assert.equal(env.body.querySelectorAll('.c-crt').length, 0)
+    assert.equal(env.activeNodes.mark, 0)
+    assert.equal(env.activeNodes.dash, 0, 'switching back to UEG must tear down 550C dashboard')
+  } finally {
+    env.dispose()
+  }
+})
+
+test('UEG multi-palette hot-swaps dark and light tones in-place without remounting or leaking hardware tokens', () => {
+  const env = createSkinSandbox({
+    scheme: 'ueg',
+    uegPalette: 'obsidian',
+    uegBackdrop: 'earth',
+    uegBrand: 'on',
+    uegConsole: 'on',
+    uegSidebar: 'on',
+  })
+  try {
+    assert.equal(env.mounts.ueg, 1)
+    assert.equal(env.documentElement.getAttribute('data-ueg-palette'), 'obsidian')
+    assert.equal(env.documentElement.getAttribute('data-550c-tone'), 'dark')
+    assert.equal(env.body.hasAttribute('data-ds-dark-theme'), true)
+    assert.equal(env.documentElement.style.getPropertyValue('--u-accent'), '#d8e2ec')
+
+    // Hot-swap to 550W 红 (moss) in-place without remounting UEG runtime.
+    env.window.__dsh550cSetUegOption('uegPalette', 'moss')
+    assert.equal(env.mounts.ueg, 1, 'UEG palette swap must not tear down / remount UEG runtime')
+    assert.equal(env.documentElement.getAttribute('data-ueg-palette'), 'moss')
+    assert.equal(env.documentElement.getAttribute('data-550c-tone'), 'dark')
+    assert.equal(env.body.hasAttribute('data-ds-dark-theme'), true)
+    assert.equal(env.documentElement.style.getPropertyValue('--u-accent'), '#ef535e')
+
+    // Hot-swap to 极地冰雾 (arctic, light tone) flips tone, dark-mode marker, theme-source, and !important ladder cleanly.
+    env.window.__dsh550cSetUegOption('uegPalette', 'arctic')
+    assert.equal(env.mounts.ueg, 1, 'dark -> light UEG palette swap must still stay in-place')
+    assert.equal(env.documentElement.getAttribute('data-ueg-palette'), 'arctic')
+    assert.equal(env.documentElement.getAttribute('data-550c-tone'), 'light')
+    assert.equal(env.body.hasAttribute('data-ds-dark-theme'), false, 'arctic light palette must release body dark marker')
+    assert.equal(env.documentElement.style.colorScheme, 'light')
+    assert.equal(env.documentElement.getAttribute('data-ds-theme-source'), 'light')
+    assert.equal(env.documentElement.style.getPropertyValue('--u-accent'), '#1a569e')
+    const arcticLadder = env.document.getElementById('dsh-550c-skin-ladder')?.textContent ?? ''
+    assert.ok(
+      arcticLadder.includes('--dsw-alias-bg-base:#edf1f5 !important'),
+      'ladder must use !important to override ThemePresenter stale inline dark tokens on body.style',
+    )
+    assert.ok(
+      arcticLadder.includes('--dsw-specific-sidebar-fill:#e6ecf2 !important'),
+      'ladder must update --dsw-specific-sidebar-fill with !important for Electron top titlebar & rightbar',
+    )
+    // Even if ThemePresenter re-stamps dark attributes from the 550c-ueg registration, darkGuard holds light mode.
+    env.body.setAttribute('data-ds-dark-theme', '')
+    env.documentElement.setAttribute('data-ds-theme-source', 'dark')
+    assert.equal(env.body.hasAttribute('data-ds-dark-theme'), false, 'darkGuard must keep light tone held against ThemePresenter')
+    assert.equal(env.documentElement.getAttribute('data-ds-theme-source'), 'light')
+
+    // Hot-swap back to 轨道深蓝 (orbital, dark tone) restores dark mode cleanly.
+    env.window.__dsh550cSetUegOption('uegPalette', 'orbital')
+    assert.equal(env.mounts.ueg, 1)
+    assert.equal(env.documentElement.getAttribute('data-ueg-palette'), 'orbital')
+    assert.equal(env.documentElement.getAttribute('data-550c-tone'), 'dark')
+    assert.equal(env.body.hasAttribute('data-ds-dark-theme'), true)
+    assert.equal(env.documentElement.style.colorScheme, 'dark')
+    assert.equal(env.documentElement.getAttribute('data-ds-theme-source'), 'dark')
+    assert.equal(env.documentElement.style.getPropertyValue('--u-accent'), '#64b2ff')
+    assert.deepEqual(env.mounts.uegPalettes, ['obsidian', 'moss', 'arctic', 'orbital'])
+
+    // Turning skin off retracts every --u-* hardware token & data-ueg-palette cleanly.
+    env.window.__dsh550cSetScheme('off')
+    assert.equal(env.documentElement.getAttribute('data-ueg-palette'), null)
+    assert.equal(env.documentElement.style.getPropertyValue('--u-accent'), '')
+    assert.equal(env.documentElement.style.getPropertyValue('--u-bg'), '')
+    assert.equal(env.documentElement.style.keys().length, 0)
   } finally {
     env.dispose()
   }

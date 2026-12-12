@@ -29,6 +29,10 @@ runInContext(
     globalThis.__p = {
       schemes: SCHEMES,
       defaultScheme: DEFAULT_SCHEME,
+      uegPalettes: UEG_PALETTES,
+      defaultUegPalette: DEFAULT_UEG_PALETTE,
+      uegPaletteById,
+      resolveScheme,
       themeId,
       schemeOfTheme,
       tokensFor,
@@ -158,7 +162,7 @@ test('closing the skin retracts every public token', () => {
 
 test('the supported schemes have unique ids and unique theme ids', () => {
   const ids = Array.from(p.schemes, (scheme) => scheme.id)
-  assert.deepEqual(ids, ['white', 'amber', 'green', 'cyan', 'paper'])
+  assert.deepEqual(ids, ['white', 'amber', 'green', 'cyan', 'paper', 'ueg'])
   assert.equal(new Set(ids).size, ids.length, 'scheme ids must be unique')
   const themeIds = p.schemes.map((scheme) => p.themeId(scheme))
   assert.equal(new Set(themeIds).size, themeIds.length, 'registered theme ids must be unique')
@@ -450,4 +454,105 @@ test('a light theme never brightens, even if a positive value sneaks in', () => 
   const overlay = p.lightnessOverlay('40', 'light')
   assert.equal(overlay.blend, 'multiply', 'positive lightness on paper must not wash it out')
   assert.equal(overlay.alpha, 0, 'paper clamps the positive half to 0')
+})
+
+/* ── UEG 独立多套配色（obsidian / orbital / moss / bunker / arctic） ───────── */
+
+test('UEG sub-palettes are unique, host-synced, and obsidian is default', () => {
+  const ids = Array.from(p.uegPalettes, (pal) => pal.id)
+  assert.deepEqual(ids, ['obsidian', 'orbital', 'moss', 'bunker', 'arctic'])
+  assert.equal(p.defaultUegPalette, 'obsidian')
+  assert.equal(ids[0], p.defaultUegPalette)
+  assert.equal(p.uegPaletteById('unknown').id, p.defaultUegPalette)
+
+  const host = readFileSync(resolve(root, 'lib/index.js'), 'utf8')
+  const list = host.match(/const UEG_PALETTES = \[([^\]]*)\]/)
+  assert.ok(list !== null, 'the host must declare its accepted UEG_PALETTES')
+  const accepted = list[1]
+    .split(',')
+    .map((entry) => entry.trim().replace(/^'|'$/g, ''))
+    .filter(Boolean)
+  assert.deepEqual(accepted, ids, 'host UEG_PALETTES must match client UEG_PALETTES')
+})
+
+test('every UEG sub-palette builds a complete ladder, distinct identity, UEG hardware tokens, and WCAG AA contrast', () => {
+  const uegBase = p.schemes.find((s) => s.id === 'ueg')
+  assert.ok(uegBase !== undefined)
+  const seen = new Map()
+  const UEG_HW_TOKENS = [
+    '--u-bg', '--u-bg-rgb', '--u-sidebar', '--u-sidebar-rgb', '--u-panel', '--u-win',
+    '--u-ink', '--u-ink-rgb', '--u-accent', '--u-accent-bright', '--u-accent-rgb',
+    '--u-dim', '--u-faint', '--u-hi', '--u-hi-rgb',
+  ]
+
+  for (const pal of p.uegPalettes) {
+    const resolved = p.resolveScheme(uegBase, pal.id)
+    assert.equal(resolved.id, 'ueg', 'resolveScheme must keep top-level scheme id as ueg')
+    assert.equal(resolved.uegPalette, pal.id)
+    assert.equal(resolved.tone, pal.id === 'arctic' ? 'light' : 'dark')
+
+    const ladder = p.tokensFor(resolved)
+    const entries = Object.entries(ladder)
+    assert.ok(entries.length >= 120, `ueg/${pal.id}: expected full ladder, got ${entries.length}`)
+    for (const [name, value] of entries) {
+      assert.ok(typeof value === 'string' && value !== '' && !/NaN|undefined/.test(value), `ueg/${pal.id}: bad ${name}=${value}`)
+    }
+    for (const name of REQUIRED) {
+      assert.ok(name in ladder, `ueg/${pal.id}: missing ${name}`)
+    }
+
+    const pairKey = ladder['--dsw-alias-bg-base'] + '/' + ladder['--dsw-alias-brand-primary']
+    assert.ok(!seen.has(pairKey), `ueg/${pal.id} duplicates base/accent of ${seen.get(pairKey)}`)
+    seen.set(pairKey, pal.id)
+
+    // Semantic UEG hardware tokens & public tokens
+    const skinTokens = p.skinTokensFor(resolved, 'sans')
+    for (const name of UEG_HW_TOKENS) {
+      assert.ok(name in skinTokens, `ueg/${pal.id}: missing hardware token ${name}`)
+      assert.ok(!/NaN|undefined/.test(skinTokens[name]), `ueg/${pal.id}: bad ${name}=${skinTokens[name]}`)
+    }
+    for (const rgbName of ['--u-bg-rgb', '--u-sidebar-rgb', '--u-ink-rgb', '--u-accent-rgb', '--u-hi-rgb']) {
+      assert.match(skinTokens[rgbName], /^\d+,\d+,\d+$/, `ueg/${pal.id}: ${rgbName} must be r,g,b`)
+    }
+
+    // Shell ink WCAG AA contrast
+    const base = ladder['--dsw-alias-bg-base']
+    const layer = ladder['--dsw-alias-bg-layer-1']
+    assert.ok(contrast(ladder['--dsw-alias-label-primary'], base) >= 4.5, `ueg/${pal.id}: primary ink on base`)
+    assert.ok(contrast(ladder['--dsw-alias-label-primary'], layer) >= 4.5, `ueg/${pal.id}: primary ink on layer-1`)
+    assert.ok(contrast(ladder['--dsw-alias-label-secondary'], base) >= 4.5, `ueg/${pal.id}: secondary ink on base`)
+    assert.ok(contrast(ladder['--dsw-alias-label-tertiary'], base) >= 4.5, `ueg/${pal.id}: tertiary ink on base`)
+
+    // Public contract pairs WCAG AA contrast
+    const ground = parseColor(skinTokens['--dsh-550c-bg'])
+    const pairs = [
+      ['text', 'bg'], ['text-secondary', 'panel'], ['selection-text', 'selection-bg'],
+      ['code-text', 'code-bg'], ['diff-add-text', 'diff-add-bg'],
+      ['diff-del-text', 'diff-del-bg'], ['error', 'error-bg'],
+    ]
+    for (const [ink, surface] of pairs) {
+      const fg = composite(skinTokens[`--dsh-550c-${ink}`], ground)
+      const bg = composite(skinTokens[`--dsh-550c-${surface}`], ground)
+      const toHex = (rgb) => '#' + rgb.map((value) => value.toString(16).padStart(2, '0')).join('')
+      const ratio = contrast(toHex(fg), toHex(bg))
+      assert.ok(ratio >= 4.5, `ueg/${pal.id}: ${ink} on ${surface} only reaches ${ratio.toFixed(2)}:1`)
+    }
+
+    // Shiki syntax distinctness + WCAG AA contrast
+    const coreSyntax = [
+      ladder['--shiki-token-comment'],
+      ladder['--shiki-token-keyword'],
+      ladder['--shiki-token-function'],
+      ladder['--shiki-token-constant'],
+      ladder['--shiki-token-string'],
+      ladder['--shiki-token-parameter'],
+    ].map((value) => value.toLowerCase())
+    assert.equal(new Set(coreSyntax).size, coreSyntax.length, `ueg/${pal.id}: core Shiki syntax tokens must be distinct`)
+    const shikiGround = ladder['--shiki-background']
+    for (const [name, color] of entries) {
+      if (name !== '--shiki-foreground' && !name.startsWith('--shiki-token-')) continue
+      const ratio = contrast(shikiGround, color)
+      assert.ok(ratio >= 4.5, `ueg/${pal.id}: ${name} only reaches ${ratio.toFixed(2)}:1`)
+    }
+  }
 })

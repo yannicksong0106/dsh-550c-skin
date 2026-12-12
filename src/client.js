@@ -76,6 +76,12 @@ const ATTR = {
   external: 'data-550c-external',
   mark: 'data-550c-mark',
   panel: 'data-550c-panel',
+  uegSkin: 'data-ueg-skin',
+  uegPalette: 'data-ueg-palette',
+  uegBackdrop: 'data-ueg-backdrop',
+  uegBrand: 'data-ueg-brand',
+  uegConsole: 'data-ueg-console',
+  uegSidebar: 'data-ueg-sidebar',
 }
 
 /** Setting ids for the host stylesheets, so a re-mount never doubles one. */
@@ -84,6 +90,8 @@ const LADDER_STYLE_ID = 'dsh-550c-skin-ladder'
 const ROW_STYLE_ID = 'dsh-550c-skin-row-style'
 
 const ATMOSPHERE_VALUES = ['full', 'scan', 'vignette', 'off']
+const UEG_PALETTE_VALUES = UEG_PALETTES.map(({ id }) => id)
+const UEG_BACKDROP_VALUES = ['earth', 'still', 'off']
 const TOGGLE_VALUES = ['on', 'off']
 /**
  * How much of the console's own furniture is drawn.
@@ -101,6 +109,7 @@ const TOGGLE_VALUES = ['on', 'off']
  */
 const PANEL_VALUES = ['full', 'sidebar', 'grid', 'off']
 const ACTIVE_SCHEME_IDS = SCHEMES.map(({ id }) => id)
+const CLASSIC_SCHEMES = SCHEMES.filter(({ id }) => id !== 'ueg')
 const DEFAULT_PREFS = {
   scheme: 'off',
   atmosphere: 'full',
@@ -117,6 +126,12 @@ const DEFAULT_PREFS = {
   dashGlobe: 'on',
   dashLink: 'on',
   dashSystem: 'on',
+  // 【UEG 独立皮肤专属配置】完全独立于 550C CRT / 仪表盘 / 控制台开关。
+  uegPalette: DEFAULT_UEG_PALETTE,
+  uegBackdrop: 'earth',
+  uegBrand: 'on',
+  uegConsole: 'on',
+  uegSidebar: 'on',
   builtin: DEFAULT_BUILTIN,
 }
 
@@ -156,6 +171,11 @@ const PREFS_SCHEMA = {
   dashGlobe: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.dashGlobe },
   dashLink: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.dashLink },
   dashSystem: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.dashSystem },
+  uegPalette: { allowed: UEG_PALETTE_VALUES, fallback: DEFAULT_PREFS.uegPalette },
+  uegBackdrop: { allowed: UEG_BACKDROP_VALUES, fallback: DEFAULT_PREFS.uegBackdrop },
+  uegBrand: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.uegBrand },
+  uegConsole: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.uegConsole },
+  uegSidebar: { allowed: TOGGLE_VALUES, fallback: DEFAULT_PREFS.uegSidebar },
   builtin: { allowed: BUILTIN_PREFERENCES, fallback: DEFAULT_PREFS.builtin },
 }
 
@@ -423,16 +443,80 @@ function unmountEye() {
   if (liftLayer !== null) { liftLayer.remove(); liftLayer = null }
 }
 
+/** 判断当前是否处于完全独立的 UEG 皮肤模式。 */
+function isUegScheme(scheme) {
+  return (scheme?.id ?? live?.scheme?.id ?? prefs.scheme) === 'ueg'
+}
+
+/** 根据当前模式装配两套完全独立的皮肤组件：550C CRT/点阵控制台 vs UEG 独立运行时。 */
+function mountModeFurniture(scheme) {
+  if (live === null) return
+  if (isUegScheme(scheme)) {
+    // UEG 皮肤完全独立：不挂 550C CRT 扫描线、不挂 550C 侧栏括线、不挂 550C 点阵对话框、不挂 550C 右栏仪表。
+    teardownDash()
+    live.stopCrt = null
+    live.stopPanel = null
+    live.stopMark = null
+    live.ueg =
+      typeof mountUegExperience === 'function'
+        ? mountUegExperience({
+            palette: prefs.uegPalette,
+            backdrop: prefs.uegBackdrop,
+            brand: prefs.uegBrand === 'on',
+            console: prefs.uegConsole === 'on',
+            sidebar: prefs.uegSidebar === 'on',
+          })
+        : null
+  } else {
+    live.ueg = null
+    live.stopCrt = mountCrt()
+    live.stopPanel =
+      prefs.panel === 'off'
+        ? null
+        : mountPanel({ sidebar: prefs.panel !== 'grid', grid: prefs.panel !== 'sidebar' })
+    live.stopMark = prefs.mark === 'on' ? mountDialogConsole() : null
+  }
+}
+
+function teardownModeFurniture() {
+  if (live === null) return
+  if (live.stopCrt !== null) { live.stopCrt(); live.stopCrt = null }
+  if (live.stopPanel !== null) { live.stopPanel(); live.stopPanel = null }
+  if (live.stopMark !== null) { live.stopMark(); live.stopMark = null }
+  if (live.ueg !== null && live.ueg !== undefined) {
+    try { live.ueg.stop() } catch { /* ignore */ }
+    live.ueg = null
+  }
+  window.__dsh550cConsoleStop = null
+  for (const orphan of document.querySelectorAll('.c-console-head, .c-ueg-ops')) orphan.remove()
+}
+
 /** The effect switches, as attributes on <html>: presentation, not state. */
-function applyEffectAttributes() {
+function applyEffectAttributes(scheme) {
   const root = document.documentElement
-  root.setAttribute(ATTR.atmosphere, atmosphereOn('scan') ? 'on' : 'off')
-  root.setAttribute(ATTR.vignette, atmosphereOn('vignette') ? 'on' : 'off')
+  const ueg = isUegScheme(scheme)
+  root.setAttribute(ATTR.atmosphere, !ueg && atmosphereOn('scan') ? 'on' : 'off')
+  root.setAttribute(ATTR.vignette, !ueg && atmosphereOn('vignette') ? 'on' : 'off')
   root.setAttribute(ATTR.mono, prefs.mono)
   root.setAttribute(ATTR.bodyFont, prefs.bodyFont)
-  root.setAttribute(ATTR.mark, prefs.mark)
-  root.setAttribute(ATTR.panel, prefs.panel)
+  root.setAttribute(ATTR.mark, !ueg ? prefs.mark : 'off')
+  root.setAttribute(ATTR.panel, !ueg ? prefs.panel : 'off')
   root.setAttribute(ATTR.eye, prefs.eye)
+  if (ueg) {
+    root.setAttribute(ATTR.uegSkin, 'on')
+    root.setAttribute(ATTR.uegPalette, prefs.uegPalette)
+    root.setAttribute(ATTR.uegBackdrop, prefs.uegBackdrop)
+    root.setAttribute(ATTR.uegBrand, prefs.uegBrand)
+    root.setAttribute(ATTR.uegConsole, prefs.uegConsole)
+    root.setAttribute(ATTR.uegSidebar, prefs.uegSidebar)
+  } else {
+    root.removeAttribute(ATTR.uegSkin)
+    root.removeAttribute(ATTR.uegPalette)
+    root.removeAttribute(ATTR.uegBackdrop)
+    root.removeAttribute(ATTR.uegBrand)
+    root.removeAttribute(ATTR.uegConsole)
+    root.removeAttribute(ATTR.uegSidebar)
+  }
 }
 
 function clearEffectAttributes() {
@@ -444,10 +528,20 @@ function clearEffectAttributes() {
   root.removeAttribute(ATTR.mark)
   root.removeAttribute(ATTR.panel)
   root.removeAttribute(ATTR.eye)
+  root.removeAttribute(ATTR.uegSkin)
+  root.removeAttribute(ATTR.uegPalette)
+  root.removeAttribute(ATTR.uegBackdrop)
+  root.removeAttribute(ATTR.uegBrand)
+  root.removeAttribute(ATTR.uegConsole)
+  root.removeAttribute(ATTR.uegSidebar)
 }
 
 function ensureSkinStyle() {
-  if (document.getElementById(STYLE_ID) !== null) return
+  const existing = document.getElementById(STYLE_ID)
+  if (existing !== null) {
+    if (existing.textContent !== SKIN_CSS) existing.textContent = SKIN_CSS
+    return
+  }
   const style = document.createElement('style')
   style.id = STYLE_ID
   style.textContent = SKIN_CSS
@@ -500,6 +594,8 @@ const OWNER_ATTR = 'data-550c-owner'
 
 /** The body attribute selecting DSH's own dark base palette. */
 const DARK_ATTRIBUTE = 'data-ds-dark-theme'
+/** Root attribute forwarded by DSH Desktop preload to Electron `nativeTheme.themeSource`. */
+const THEME_SOURCE_ATTRIBUTE = 'data-ds-theme-source'
 
 /** Re-asserts the dark marker while the skin is on; see `holdDarkMode`. */
 let darkGuard = null
@@ -543,12 +639,8 @@ function externalState() {
 function suspendFurniture() {
   unmountEye()
   if (live === null) return
-  if (live.stopCrt !== null) { live.stopCrt(); live.stopCrt = null }
-  if (live.stopPanel !== null) { live.stopPanel(); live.stopPanel = null }
-  if (live.stopMark !== null) { live.stopMark(); live.stopMark = null }
+  teardownModeFurniture()
   teardownDash()
-  window.__dsh550cConsoleStop = null
-  for (const orphan of document.querySelectorAll('.c-console-head')) orphan.remove()
   live.suspended = true
 }
 
@@ -556,13 +648,8 @@ function restoreFurniture(scheme) {
   if (live === null) return
   mountEye()
   applyLift(scheme)
-  live.stopCrt = mountCrt()
-  live.stopPanel =
-    prefs.panel === 'off'
-      ? null
-      : mountPanel({ sidebar: prefs.panel !== 'grid', grid: prefs.panel !== 'sidebar' })
-  live.stopMark = prefs.mark === 'on' ? mountDialogConsole() : null
-  live.stopDash = prefs.dash === 'on' ? (setDashParts(), mountDashboard()) : null
+  mountModeFurniture(scheme)
+  live.stopDash = !isUegScheme(scheme) && prefs.dash === 'on' ? (setDashParts(), mountDashboard()) : null
   live.suspended = false
 }
 
@@ -598,11 +685,12 @@ function setExternalState(state, force) {
   root.setAttribute(ATTR.skin, scheme.id)
   root.setAttribute(ATTR.tone, scheme.tone ?? 'dark')
   applySkinTokens(scheme)
-  applyEffectAttributes()
+  applyEffectAttributes(scheme)
   ensureSkinStyle()
   applyLadder(scheme)
   holdDarkMode(scheme)
   if (live.suspended) restoreFurniture(scheme)
+  else if (live.ueg !== null && live.ueg !== undefined && typeof live.ueg.sync === 'function') live.ueg.sync()
 }
 
 function syncExternal(force = false) {
@@ -705,22 +793,33 @@ function setDashParts() {
 
 function activate(scheme) {
   if (live !== null && live.scheme.id === scheme.id) {
-    debug('activate: refresh', scheme.id)
+    debug('activate: refresh', scheme.id, scheme.uegPalette ?? '')
+    live.scheme = scheme
     if (live.suspended || externalState() === 'host') {
       syncExternal(true)
       return
     }
+    const root = document.documentElement
+    root.setAttribute(ATTR.tone, scheme.tone ?? 'dark')
+    applyEffectAttributes(scheme)
     applySkinTokens(scheme)
     applyLadder(scheme)
     // Idempotent: re-asserts the marker and only installs the guard if it is
     // missing, so a refresh cannot leave dark mode unheld.
     holdDarkMode(scheme)
+    if (isUegScheme(scheme) && live.ueg && typeof live.ueg.syncPalette === 'function') {
+      live.ueg.syncPalette(prefs.uegPalette)
+    }
     syncExternal(true)
     return
   }
   // 550C 五色互切：原地刷新 token / 阶梯表 / 亮暗模式，
   // 不拆重挂右栏仪表与对话框控制台，避免闪烁。
+  // 550C 五色互切：原地刷新 token / 阶梯表 / 亮暗模式，不拆重挂仪表。
+  // 但 550C ↔ UEG 是两套完全独立的皮肤架构：跨越边界时必须彻底拆旧装新。
   if (live !== null) {
+    const prevUeg = live.scheme.id === 'ueg'
+    const nextUeg = scheme.id === 'ueg'
     debug('activate: live switch', live.scheme.id, '->', scheme.id)
     live.scheme = scheme
     if (live.suspended || externalState() === 'host') {
@@ -732,9 +831,18 @@ function activate(scheme) {
     root.setAttribute(ATTR.tone, scheme.tone ?? 'dark')
     root.setAttribute(OWNER_ATTR, INSTANCE_ID)
     applySkinTokens(scheme)
-    applyEffectAttributes()
+    applyEffectAttributes(scheme)
     applyLadder(scheme)
     holdDarkMode(scheme)
+    if (prevUeg !== nextUeg) {
+      if (nextUeg) teardownDash()
+      teardownModeFurniture()
+      mountModeFurniture(scheme)
+      if (!nextUeg && prefs.dash === 'on' && (live.stopDash === undefined || live.stopDash === null)) {
+        setDashParts()
+        live.stopDash = mountDashboard()
+      }
+    }
     syncExternal(true)
     return
   }
@@ -744,7 +852,7 @@ function activate(scheme) {
   const root = document.documentElement
   if (externalState() === 'host') {
     root.setAttribute(OWNER_ATTR, INSTANCE_ID)
-    live = { scheme: scheme, stopCrt: null, stopPanel: null, stopMark: null, stopDash: null, suspended: true }
+    live = { scheme: scheme, stopCrt: null, stopPanel: null, ueg: null, stopMark: null, stopDash: null, suspended: true }
     watchVisibility()
     watchExternal()
     syncExternal(true)
@@ -757,7 +865,7 @@ function activate(scheme) {
   root.setAttribute(OWNER_ATTR, INSTANCE_ID)
   mountEye()
   applySkinTokens(scheme)
-  applyEffectAttributes()
+  applyEffectAttributes(scheme)
   ensureSkinStyle()
   applyLadder(scheme)
   holdDarkMode(scheme)
@@ -765,21 +873,14 @@ function activate(scheme) {
   live = {
     scheme: scheme,
     suspended: false,
-    stopCrt: mountCrt(),
-    // The sidebar's dressing and the console backdrop. Mounted after the tokens
-    // so their first painted frame already has the scheme's colours, and after
-    // the CRT layer so the atmosphere reads as being in front of the grid.
-    stopPanel:
-      prefs.panel === 'off'
-        ? null
-        : mountPanel({ sidebar: prefs.panel !== 'grid', grid: prefs.panel !== 'sidebar' }),
-    // The dialog mark writes itself out inside the composer and then stays as a
-    // standing READY readout. Mounted after the tokens so its first painted
-    // frame already has the scheme's colours.
-    stopMark: prefs.mark === 'on' ? mountDialogConsole() : null,
-    // 右栏仪表盘：地球 + 链路 + 逐核占用。右栏关着的时候它什么也不做。
-    stopDash: prefs.dash === 'on' ? (setDashParts(), mountDashboard()) : null,
+    stopCrt: null,
+    stopPanel: null,
+    ueg: null,
+    stopMark: null,
+    // 550C 右栏仪表盘仅服务经典 550C 皮肤；UEG 模式由独立 UEG 轨道作战台全权接管。
+    stopDash: !isUegScheme(scheme) && prefs.dash === 'on' ? (setDashParts(), mountDashboard()) : null,
   }
+  mountModeFurniture(scheme)
   watchVisibility()
   watchExternal()
   syncExternal(true)
@@ -811,8 +912,16 @@ function activate(scheme) {
  * it, so nothing else can retract it.
  */
 function applyLadder(scheme) {
+  // `!important` is load-bearing: DSH's ThemePresenter writes the registered
+  // theme's tokens inline onto `body.style`, which beats normal stylesheet
+  // rules. When UEG hot-swaps between its 5 sub-palettes (dark ↔ light) under
+  // the single `550c-ueg` registration, `!important` ensures every `--dsw-*`
+  // surface (including the rightbar panel, footer, send button, and Electron's
+  // top titlebar probe on `--dsw-specific-sidebar-fill` / `--dsw-alias-label-primary`)
+  // immediately follows the active palette. `removeLadder()` retracts all of
+  // them cleanly on teardown or foreign-skin yield.
   const declarations = Object.entries(tokensFor(scheme))
-    .map(([name, value]) => name + ':' + value)
+    .map(([name, value]) => name + ':' + value + ' !important')
     .join(';')
   let style = document.getElementById(LADDER_STYLE_ID)
   if (style === null) {
@@ -821,6 +930,10 @@ function applyLadder(scheme) {
     document.head.appendChild(style)
   }
   style.textContent = 'html[' + ATTR.skin + '] body{' + declarations + '}'
+  // Mirror the active chassis fill into `<meta name="theme-color">` so browser
+  // & desktop window chrome stay aligned immediately on sub-palette hot-swap.
+  const meta = typeof document.querySelector === 'function' ? document.querySelector('meta[name="theme-color"]') : null
+  if (meta !== null) meta.setAttribute('content', scheme.sidebar || scheme.bg)
 }
 
 function removeLadder() {
@@ -837,55 +950,44 @@ function removeLadder() {
  * force-fed the dark attribute by whatever they just disabled.
  */
 function setDarkMode(dark) {
-  document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+  const mode = dark ? 'dark' : 'light'
+  document.documentElement.style.colorScheme = mode
+  document.documentElement.setAttribute(THEME_SOURCE_ATTRIBUTE, mode)
   if (document.body === null) return
   if (dark) document.body.setAttribute(DARK_ATTRIBUTE, '')
   else document.body.removeAttribute(DARK_ATTRIBUTE)
 }
 
-/**
- * Hold the dark marker down while the skin is on.
- *
- * `setDarkMode` writes the two things the presenter owns — the root
- * `color-scheme` and `body[data-ds-dark-theme]` — and the presenter takes them
- * back on its next apply, exactly as it does with an inline token ladder. The
- * tokens escaped that by moving into a stylesheet (see `applyLadder`); the dark
- * marker cannot, because it is an ATTRIBUTE and no stylesheet can set one.
- *
- * It matters more than it looks. DSH declares 213 custom properties ONLY under
- * `body[data-ds-dark-theme]`. With the marker missing, every one of them that
- * this ladder does not itself declare falls back to its light value — which is
- * how the menu fill became a near-white wash (`#f8f9fa94`) and the reasoning
- * block's fade became white. Owning a handful of extra tokens would patch the
- * symptoms one at a time; keeping the marker on fixes the class.
- *
- * The observer writes only when the value is actually wrong, so it cannot spin
- * on its own writes. It is released in `deactivate`, which is what lets a
- * light-preferring user get a light UI back when they switch the skin off.
- */
 function holdDarkMode(scheme) {
-  // 【亮色】纸白主题不成立在 dark 标记下：那会把 DSH 213 个变量的暗色值全部拉回来。
-  if ((scheme?.tone ?? 'dark') === 'light') {
-    releaseDarkMode()
-    setDarkMode(false)
-    return
-  }
-  setDarkMode(true)
-  if (darkGuard !== null) return
+  // Hold BOTH dark and light tones against ThemePresenter re-applies: e.g. when
+  // UEG switches to `arctic` (light) while registered as `550c-ueg`, any host
+  // `theme/change` would otherwise re-stamp `body[data-ds-dark-theme]` and flip
+  // Electron's `data-ds-theme-source` back to dark.
+  const wantDark = (scheme?.tone ?? 'dark') !== 'light'
+  const wantMode = wantDark ? 'dark' : 'light'
+  releaseDarkMode()
+  setDarkMode(wantDark)
   const assert = () => {
     // Only while the skin is live: after teardown the presenter owns this again.
     if (live === null) return
-    if (document.body !== null && !document.body.hasAttribute(DARK_ATTRIBUTE)) {
-      document.body.setAttribute(DARK_ATTRIBUTE, '')
+    if (document.body !== null) {
+      if (wantDark && !document.body.hasAttribute(DARK_ATTRIBUTE)) {
+        document.body.setAttribute(DARK_ATTRIBUTE, '')
+      } else if (!wantDark && document.body.hasAttribute(DARK_ATTRIBUTE)) {
+        document.body.removeAttribute(DARK_ATTRIBUTE)
+      }
     }
-    if (document.documentElement.style.colorScheme !== 'dark') {
-      document.documentElement.style.colorScheme = 'dark'
+    if (document.documentElement.style.colorScheme !== wantMode) {
+      document.documentElement.style.colorScheme = wantMode
+    }
+    if (document.documentElement.getAttribute(THEME_SOURCE_ATTRIBUTE) !== wantMode) {
+      document.documentElement.setAttribute(THEME_SOURCE_ATTRIBUTE, wantMode)
     }
   }
   darkGuard = new MutationObserver(assert)
-  // The presenter rewrites the root's inline style, and removes the body
-  // attribute; both are watched, and both are re-asserted above.
-  darkGuard.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
+  // The presenter rewrites the root's inline style / theme-source, and toggles
+  // the body dark attribute; all three are watched and re-asserted above.
+  darkGuard.observe(document.documentElement, { attributes: true, attributeFilter: ['style', THEME_SOURCE_ATTRIBUTE] })
   if (document.body !== null) {
     darkGuard.observe(document.body, { attributes: true, attributeFilter: [DARK_ATTRIBUTE] })
   }
@@ -908,11 +1010,12 @@ function deactivate() {
   unmountEye()
   if (previous.stopCrt !== null) previous.stopCrt()
   if (previous.stopPanel !== null) previous.stopPanel()
+  if (previous.ueg !== null && previous.ueg !== undefined) {
+    try { previous.ueg.stop() } catch { /* ignore */ }
+  }
   if (previous.stopMark !== null) previous.stopMark()
   if (previous.stopDash !== null) previous.stopDash()
   // 兜底清理：热重载、状态重放、或者上一版留下的孤儿节点都不会自己走。
-  // 关掉皮肤时这几行必须把侧边栏恢复成原样 —— 之前这里只停了"自己那一个"，
-  // 结果关掉之后还留着两份仪表。
   if (typeof window.__dsh550cDashStop === 'function') {
     try { window.__dsh550cDashStop() } catch (error) { /* 已失效的实例 */ }
   }
@@ -920,6 +1023,8 @@ function deactivate() {
   window.__dsh550cConsoleStop = null
   for (const orphan of document.querySelectorAll('.c-dash')) orphan.remove()
   for (const orphan of document.querySelectorAll('.c-console-head')) orphan.remove()
+  for (const orphan of document.querySelectorAll('.c-ueg-earth-bg')) orphan.remove()
+  for (const anchor of document.querySelectorAll('[data-ueg-earth-anchor]')) anchor.removeAttribute('data-ueg-earth-anchor')
   // Everything below is shared document state. During a live reload this teardown
   // can run AFTER the replacement instance has claimed it, and stripping it then
   // is what made the palette vanish while the newer instance's decorations stayed
@@ -954,7 +1059,7 @@ function syncSkin() {
   }
   const scheme = SCHEMES.find((candidate) => candidate.id === prefs.scheme)
   if (scheme === undefined) deactivate()
-  else activate(scheme)
+  else activate(resolveScheme(scheme, prefs.uegPalette))
 }
 
 /**
@@ -973,18 +1078,23 @@ function syncSkin() {
  */
 function republish() {
   if (live === null) return
+  if (isUegScheme(live.scheme)) {
+    const rawUeg = SCHEMES.find((candidate) => candidate.id === 'ueg')
+    if (rawUeg !== undefined) live.scheme = resolveScheme(rawUeg, prefs.uegPalette)
+  }
   if (live.suspended || externalState() === 'host') {
     syncExternal(true)
     return
   }
-  applyEffectAttributes()
+  document.documentElement.setAttribute(ATTR.tone, live.scheme.tone ?? 'dark')
+  applyEffectAttributes(live.scheme)
   // 亮度是"配色之上的一层"，改了必须把 token 和 ladder 一起重写：
   // 只改其中一个，会让 <html> 的行内变量和 body 的阶梯表各说各话。
   applySkinTokens(live.scheme)
   applyLadder(live.scheme)
+  holdDarkMode(live.scheme)
 
-  const wantsMark = prefs.mark === 'on'
-  const wantsDash = prefs.dash === 'on'
+  const wantsDash = !isUegScheme(live.scheme) && prefs.dash === 'on'
   if (!wantsDash) {
     teardownDash()
   } else if (live.stopDash === undefined || live.stopDash === null) {
@@ -992,20 +1102,29 @@ function republish() {
     live.stopDash = mountDashboard()
   }
 
-  if (live.stopMark !== null && !wantsMark) {
-    live.stopMark()
-    live.stopMark = null
-  } else if (live.stopMark === null && wantsMark) {
-    live.stopMark = mountDialogConsole()
+  if (isUegScheme(live.scheme)) {
+    // UEG 皮肤独立重建自身组件（绝不挂任何 550C CRT/点阵/括线）
+    teardownModeFurniture()
+    mountModeFurniture(live.scheme)
+  } else {
+    if (live.ueg !== null && live.ueg !== undefined) {
+      try { live.ueg.stop() } catch { /* ignore */ }
+      live.ueg = null
+    }
+    if (live.stopCrt === null) live.stopCrt = mountCrt()
+    const wantsMark = prefs.mark === 'on'
+    if (live.stopMark !== null && !wantsMark) {
+      live.stopMark()
+      live.stopMark = null
+    } else if (live.stopMark === null && wantsMark) {
+      live.stopMark = mountDialogConsole()
+    }
+    if (live.stopPanel !== null) live.stopPanel()
+    live.stopPanel =
+      prefs.panel === 'off'
+        ? null
+        : mountPanel({ sidebar: prefs.panel !== 'grid', grid: prefs.panel !== 'sidebar' })
   }
-
-  // The panel is cheap to rebuild and its node set depends on the sidebar's
-  // current rows, so it is always remounted rather than diffed.
-  if (live.stopPanel !== null) live.stopPanel()
-  live.stopPanel =
-    prefs.panel === 'off'
-      ? null
-      : mountPanel({ sidebar: prefs.panel !== 'grid', grid: prefs.panel !== 'sidebar' })
   // A preference publish may have re-painted while a foreign host still owns
   // the document; arbitration always has the final word.
   syncExternal(true)
@@ -1048,6 +1167,21 @@ const ROW_CSS = `
 .dsh550c-skin-slider input[type=range]{width:190px;height:18px;margin:0;cursor:pointer;accent-color:var(--dsw-alias-brand-primary,#191919)}
 .dsh550c-skin-slider input[type=range]:disabled{cursor:not-allowed;opacity:.4}
 .dsh550c-skin-slider-value{min-width:3.4em;text-align:right;font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary,#666)}
+.dsh550c-look-subbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:0 0 14px;margin-bottom:4px;border-bottom:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.22))}
+.dsh550c-look-subtabs{display:inline-flex;gap:4px;padding:3px;border-radius:999px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.08));border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25))}
+.dsh550c-look-subtabs button{appearance:none;border:0;background:transparent;color:var(--dsw-alias-label-secondary,#666);font:inherit;font-size:12.5px;padding:5px 16px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .14s ease,color .14s ease}
+.dsh550c-look-subtabs button:hover{color:var(--dsw-alias-label-primary,#191919);background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12))}
+.dsh550c-look-subtabs button.on{background:#111;color:#fff;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.22)}
+.dsh550c-look-subdot{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.75}
+.dsh550c-look-subhint{font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8a8a8a)}
+.dsh550c-ueg-banner{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:14px 16px;margin:8px 0 6px;border-radius:12px;border:1px solid rgba(72,184,255,.26);background:linear-gradient(135deg,rgba(10,28,54,.68),rgba(4,12,24,.78))}
+.dsh550c-ueg-banner-left{display:flex;align-items:center;gap:12px}
+.dsh550c-ueg-banner-seal{width:34px;height:34px;object-fit:contain;filter:drop-shadow(0 0 8px rgba(72,188,255,.35))}
+.dsh550c-ueg-banner-title{font-size:14px;font-weight:600;letter-spacing:.06em;color:#eef6ff}
+.dsh550c-ueg-banner-sub{margin-top:2px;font-size:11.5px;color:#93b4d0}
+.dsh550c-ueg-banner-pill{padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:600;background:rgba(var(--u-accent-rgb,216,226,236),.16);color:var(--u-accent-bright,#ffffff);border:1px solid rgba(var(--u-accent-rgb,216,226,236),.36)}
+.dsh550c-ueg-banner-pill.off{background:rgba(127,127,127,.12);color:var(--dsw-alias-label-secondary,#888);border-color:rgba(127,127,127,.22)}
+.dsh550c-ueg-swatch{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:-0.5px;box-shadow:inset 0 0 0 1px rgba(127,127,127,.38)}
 `
 
 function ensureRowStyle() {
@@ -1119,6 +1253,26 @@ function SegmentRow(props) {
  * preference is durable through DSH's own settings scope, including across the
  * Desktop's per-launch port churn where localStorage would not be.
  */
+/** 外观分页状态：在「外观」页内把 550C 皮肤与 UEG 皮肤彻底拆成两张独立子页。 */
+let lookSubPage = prefs.scheme === 'ueg' ? 'ueg' : '550c'
+const lookPageListeners = new Set()
+function setLookSubPage(next) {
+  if (next !== '550c' && next !== 'ueg') return
+  if (lookSubPage === next) return
+  lookSubPage = next
+  for (const fn of lookPageListeners) {
+    try { fn(next) } catch { /* ignore */ }
+  }
+}
+function useLookSubPage() {
+  const [page, setPage] = React.useState(() => lookSubPage)
+  React.useEffect(() => {
+    lookPageListeners.add(setPage)
+    return () => { lookPageListeners.delete(setPage) }
+  }, [])
+  return page
+}
+
 function SkinRow(props) {
   const [current, setCurrent] = React.useState(() => props.readTheme())
   React.useEffect(() => {
@@ -1126,20 +1280,295 @@ function SkinRow(props) {
     return props.onThemeChange(setCurrent)
   }, [])
 
+  // 550C 皮肤页只展示纯正的 550C 五套配色，不混入 UEG。
+  const classicVal = current === 'ueg' ? 'off' : current
   const options = [{ value: 'off', label: '关闭' }].concat(
-    SCHEMES.map(({ id, label }) => ({ value: id, label })),
+    CLASSIC_SCHEMES.map(({ id, label }) => ({ value: id, label })),
   )
 
   return React.createElement(SegmentRow, {
     title: '550C 皮肤',
-    note: '把 DSH 换成 550C 控制台配色：四套磷光色（白/琥珀/绿/青）与纸白白天模式，只改外观，不改布局。关闭即回到 DSH 默认主题。',
-    value: current,
+    note: current === 'ueg'
+      ? '当前正在使用独立的「UEG 皮肤」；点选任意 550C 配色会切回 550C 复古控制台皮肤。'
+      : '把 DSH 换成 550C 控制台配色：四套磷光色（白/琥珀/绿/青）与纸白白天模式，只改外观，不改布局。',
+    value: classicVal,
     options,
     onChoose: (value) => {
       props.choose(value)
       setCurrent(props.readTheme())
     },
   })
+}
+
+/** 外观顶部分页切换条：550C 皮肤 vs UEG 皮肤（完全独立的两页）。 */
+function LookPageSwitchRow(props) {
+  const page = useLookSubPage()
+  const [current, setCurrent] = React.useState(() => props.readTheme())
+  React.useEffect(() => {
+    ensureRowStyle()
+    return props.onThemeChange(setCurrent)
+  }, [])
+  const classicOn = current !== 'off' && current !== 'ueg'
+  const uegOn = current === 'ueg'
+  return React.createElement(
+    'div',
+    { className: 'dsh550c-look-subbar' },
+    React.createElement(
+      'div',
+      { className: 'dsh550c-look-subtabs', role: 'tablist', 'aria-label': '皮肤体系' },
+      React.createElement(
+        'button',
+        {
+          type: 'button',
+          role: 'tab',
+          'aria-selected': page === '550c',
+          className: page === '550c' ? 'on' : '',
+          onClick: () => setLookSubPage('550c'),
+        },
+        classicOn ? React.createElement('i', { className: 'dsh550c-look-subdot' }) : null,
+        '550C 皮肤',
+      ),
+      React.createElement(
+        'button',
+        {
+          type: 'button',
+          role: 'tab',
+          'aria-selected': page === 'ueg',
+          className: page === 'ueg' ? 'on' : '',
+          onClick: () => setLookSubPage('ueg'),
+        },
+        uegOn ? React.createElement('i', { className: 'dsh550c-look-subdot' }) : null,
+        'UEG 皮肤',
+      ),
+    ),
+    React.createElement(
+      'span',
+      { className: 'dsh550c-look-subhint' },
+      page === 'ueg' ? '独立 UEG 联合政府终端体系 · 与 550C 皮肤互斥' : '经典 550C 磷光控制台体系 · 与 UEG 皮肤互斥',
+    ),
+  )
+}
+
+/** UEG 独立皮肤专属设置页（单开一页，彻底独立于 550C 皮肤）。 */
+function UegSkinPage(props) {
+  const page = useLookSubPage()
+  const [current, setCurrent] = React.useState(() => props.readTheme())
+  const [uegPalette, setUegPalette] = React.useState(() => prefs.uegPalette)
+  const [backdrop, setBackdrop] = React.useState(() => prefs.uegBackdrop)
+  const [brand, setBrand] = React.useState(() => prefs.uegBrand)
+  const [uegConsole, setUegConsole] = React.useState(() => prefs.uegConsole)
+  const [uegSidebar, setUegSidebar] = React.useState(() => prefs.uegSidebar)
+  const [bodyFont, setBodyFont] = React.useState(() => prefs.bodyFont)
+
+  React.useEffect(() => {
+    ensureRowStyle()
+    const offTheme = props.onThemeChange(setCurrent)
+    const onPal = () => setUegPalette(prefs.uegPalette)
+    window.addEventListener('dsh550c:ueg-palette-change', onPal)
+    return () => {
+      if (typeof offTheme === 'function') offTheme()
+      window.removeEventListener('dsh550c:ueg-palette-change', onPal)
+    }
+  }, [])
+
+  if (page !== 'ueg') return null
+  const active = current === 'ueg'
+  const activePal = uegPaletteById(uegPalette)
+
+  const updatePref = (key, next, setter) => {
+    prefs = { ...prefs, [key]: next }
+    writePrefs(prefs)
+    setter(next)
+    persist()
+    republish()
+  }
+
+  const choosePalette = (palId) => {
+    if (!UEG_PALETTE_VALUES.includes(palId)) return
+    prefs = { ...prefs, uegPalette: palId }
+    writePrefs(prefs)
+    setUegPalette(palId)
+    persist()
+    if (!active) {
+      props.choose('ueg')
+      setCurrent(props.readTheme())
+    } else if (typeof window.__dsh550cSetUegOption === 'function') {
+      window.__dsh550cSetUegOption('uegPalette', palId)
+    } else {
+      syncSkin()
+    }
+  }
+
+  return React.createElement(
+    'div',
+    { className: 'dsh550c-skin-section' },
+    React.createElement(
+      'div',
+      {
+        className: 'dsh550c-ueg-banner',
+        style: {
+          borderColor: alpha(activePal.accent, activePal.tone === 'light' ? 0.34 : 0.28),
+          background: activePal.tone === 'light'
+            ? 'linear-gradient(135deg,' + activePal.bgWin + ',' + activePal.bgPanel + ')'
+            : 'linear-gradient(135deg,' + mix(activePal.bgPanel, activePal.accent, 0.14) + ',' + activePal.bg + ')',
+        },
+      },
+      React.createElement(
+        'div',
+        { className: 'dsh550c-ueg-banner-left' },
+        React.createElement('img', {
+          className: 'dsh550c-ueg-banner-seal',
+          src: '/dsh-550c-skin/assets/ueg-seal-white.png',
+          alt: 'UEG',
+          style: activePal.tone === 'light' ? { filter: 'invert(1) brightness(0.18)' } : undefined,
+        }),
+        React.createElement(
+          'div',
+          null,
+          React.createElement(
+            'div',
+            { className: 'dsh550c-ueg-banner-title', style: { color: activePal.text } },
+            'UEG 联合政府 · ' + activePal.label,
+          ),
+          React.createElement(
+            'div',
+            { className: 'dsh550c-ueg-banner-sub', style: { color: activePal.secondary } },
+            activePal.desc + '（独立于 550C 皮肤）',
+          ),
+        ),
+      ),
+      React.createElement(
+        'span',
+        { className: active ? 'dsh550c-ueg-banner-pill' : 'dsh550c-ueg-banner-pill off' },
+        active ? '已启用 · ' + activePal.label : '未启用',
+      ),
+    ),
+    React.createElement(SegmentRow, {
+      title: 'UEG 皮肤',
+      note: '独立启用 UEG 联合政府界面（开启后自动关闭 550C 复古 CRT 与点阵外壳；关闭即回到 DSH 默认主题）。',
+      value: active ? 'on' : 'off',
+      options: [
+        { value: 'on', label: '开启' },
+        { value: 'off', label: '关闭' },
+      ],
+      onChoose: (next) => {
+        props.choose(next === 'on' ? 'ueg' : 'off')
+        setCurrent(props.readTheme())
+      },
+    }),
+    React.createElement(
+      'div',
+      { className: 'dsh550c-skin-row' },
+      React.createElement(
+        'div',
+        { className: 'dsh550c-skin-row-text' },
+        React.createElement('div', { className: 'dsh550c-skin-row-title' }, 'UEG 配色'),
+        React.createElement(
+          'div',
+          { className: 'dsh550c-skin-row-desc' },
+          '五套独立配色：深黑（默认）/ 深蓝 / 暗红 / 暖金 / 浅灰（浅色模式），点选即时切换。',
+        ),
+      ),
+      React.createElement(
+        'div',
+        { className: 'dsh550c-skin-row-ctrl' },
+        React.createElement(
+          'div',
+          { className: 'dsh550c-skin-seg', role: 'group', 'aria-label': 'UEG 配色' },
+          UEG_PALETTES.map((pal) =>
+            React.createElement(
+              'button',
+              {
+                key: pal.id,
+                type: 'button',
+                className: active && uegPalette === pal.id ? 'on' : '',
+                'aria-pressed': active && uegPalette === pal.id,
+                onClick: () => choosePalette(pal.id),
+              },
+              React.createElement('i', { className: 'dsh550c-ueg-swatch', style: { background: pal.swatch } }),
+              pal.label,
+            ),
+          ),
+        ),
+      ),
+    ),
+    active
+      ? React.createElement(SegmentRow, {
+          title: '流浪地球对话背景',
+          note: '推力极面正对屏幕的精细 3D 流浪地球循环渲染（完整取景不裁切；进对话自动压暗保可读，切设置页自动暂停）。',
+          value: backdrop,
+          options: [
+            { value: 'earth', label: '动态' },
+            { value: 'still', label: '静止帧' },
+            { value: 'off', label: '关闭' },
+          ],
+          onChoose: (next) => updatePref('uegBackdrop', next, setBackdrop),
+        })
+      : null,
+    active
+      ? React.createElement(SegmentRow, {
+          title: 'UEG 品牌接管',
+          note: '将首页「探索未至之境 · 预览版」替换为 UEG 联合政府官方锁定横标，并将侧栏与顶栏全部鲸鱼 Logo 替换为 UEG 徽标。',
+          value: brand,
+          options: [
+            { value: 'on', label: '开启' },
+            { value: 'off', label: '关闭' },
+          ],
+          onChoose: (next) => updatePref('uegBrand', next, setBrand),
+        })
+      : null,
+    active
+      ? React.createElement(
+          'div',
+          { className: 'dsh550c-skin-row' },
+          React.createElement(
+            'div',
+            { className: 'dsh550c-skin-row-text' },
+            React.createElement('div', { className: 'dsh550c-skin-row-title' }, 'UEG 界面组件'),
+            React.createElement(
+              'div',
+              { className: 'dsh550c-skin-row-desc' },
+              '独立设计的 UEG 航天指令台对话框、轨道导航侧边栏与正文等宽排版开关。',
+            ),
+          ),
+          React.createElement(
+            'div',
+            { className: 'dsh550c-skin-row-ctrl' },
+            React.createElement(
+              'div',
+              { className: 'dsh550c-skin-seg' },
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  className: uegConsole === 'on' ? 'on' : '',
+                  onClick: () => updatePref('uegConsole', uegConsole === 'on' ? 'off' : 'on', setUegConsole),
+                },
+                'UEG 对话台',
+              ),
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  className: uegSidebar === 'on' ? 'on' : '',
+                  onClick: () => updatePref('uegSidebar', uegSidebar === 'on' ? 'off' : 'on', setUegSidebar),
+                },
+                'UEG 侧边栏',
+              ),
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  className: bodyFont === 'mono' ? 'on' : '',
+                  onClick: () => updatePref('bodyFont', bodyFont === 'mono' ? 'sans' : 'mono', setBodyFont),
+                },
+                '正文等宽',
+              ),
+            ),
+          ),
+        )
+      : null,
+  )
 }
 
 /** The atmosphere row: how much CRT to show. */
@@ -1285,15 +1714,16 @@ function apply(ctx) {
   // stock dark for the one frame before the service caught up.
   ctx.effect(
     () => {
-      const disposers = SCHEMES.map((scheme) =>
-        theme.register({
+      const disposers = SCHEMES.map((scheme) => {
+        const resolved = resolveScheme(scheme, prefs.uegPalette)
+        return theme.register({
           id: themeId(scheme),
           // 亮色主题必须注册成 colorScheme: 'light'，否则 DSH 的暗色变量表会把
           // 我们没声明的那些 token 全部按暗色填进来。
-          colorScheme: (scheme.tone ?? 'dark') === 'light' ? 'light' : 'dark',
-          tokens: tokensFor(scheme),
-        }),
-      )
+          colorScheme: (resolved.tone ?? 'dark') === 'light' ? 'light' : 'dark',
+          tokens: tokensFor(resolved),
+        })
+      })
       return () => {
         for (const dispose of disposers) dispose()
       }
@@ -1436,6 +1866,14 @@ function apply(ctx) {
     React.useEffect(() => onStoredThemeChange(setCurrent), [])
     return current !== 'off' ? React.createElement(Row) : null
   }
+  const classicPageOnly = (Row, requireActive = false) => function ClassicPageRow() {
+    const page = useLookSubPage()
+    const [current, setCurrent] = React.useState(currentScheme)
+    React.useEffect(() => onStoredThemeChange(setCurrent), [])
+    if (page !== '550c') return null
+    if (requireActive && (current === 'off' || current === 'ueg')) return null
+    return React.createElement(Row)
+  }
 
   /**
    * Record a scheme and make it true.
@@ -1470,6 +1908,40 @@ function apply(ctx) {
    * 宣传片录制要用它把"点设置 → 换主题"的过程拍下来。
    */
   window.__dsh550cSetScheme = (id) => setScheme(id)
+  window.__dsh550cSetUegOption = (key, value) => {
+    if (!['uegPalette', 'uegBackdrop', 'uegBrand', 'uegConsole', 'uegSidebar', 'bodyFont'].includes(key)) return
+    const schema = PREFS_SCHEMA[key]
+    if (!schema || !schema.allowed.includes(value)) return
+    prefs = { ...prefs, [key]: value }
+    writePrefs(prefs)
+    persist()
+    if (key === 'uegPalette') {
+      try { window.dispatchEvent(new CustomEvent('dsh550c:ueg-palette-change', { detail: value })) } catch { /* ignore */ }
+      if (live !== null && isUegScheme(live.scheme)) {
+        const rawUeg = SCHEMES.find((candidate) => candidate.id === 'ueg')
+        if (rawUeg !== undefined) {
+          activate(resolveScheme(rawUeg, value))
+          return
+        }
+      }
+      return
+    }
+    // 仅切换 UEG 背景模式或正文等宽时原地同步属性，零闪烁不打断左右工作台实时态势。
+    if (
+      (key === 'uegBackdrop' || key === 'bodyFont') &&
+      live !== null &&
+      isUegScheme(live.scheme) &&
+      !live.suspended &&
+      externalState() !== 'host'
+    ) {
+      applyEffectAttributes(live.scheme)
+      if (key === 'uegBackdrop' && live.ueg && typeof live.ueg.syncBackdrop === 'function') {
+        live.ueg.syncBackdrop(value)
+      }
+      return
+    }
+    republish()
+  }
 
   /**
    * THIS PLUGIN'S OWN PAGE IN THE SETTINGS NAV.
@@ -1688,20 +2160,26 @@ function LightnessRow() {
 
   // 换配色时把档位夹进新配色的区间：纸白是 -60…0，深色是 0…60。
   // 不夹的话，从琥珀(+40)切到纸白，滑块会显示在右端之外，读数也自相矛盾。
-  React.useEffect(
-    () =>
-      ctx.on('theme/change', () => {
-        bump((n) => n + 1)
-        const scheme = SCHEMES.find((entry) => entry.id === prefs.scheme) ?? null
-        const range = lightnessRange(scheme ?? { tone: 'dark' })
-        const n = Number(prefs.lightness) || 0
-        const clamped = Math.min(range.max, Math.max(range.min, n))
-        if (clamped !== n) commit(String(clamped))
-      }),
-    [],
-  )
+  React.useEffect(() => {
+    const syncRange = () => {
+      bump((n) => n + 1)
+      const raw = SCHEMES.find((entry) => entry.id === prefs.scheme) ?? null
+      const resolved = raw !== null ? resolveScheme(raw, prefs.uegPalette) : null
+      const range = lightnessRange(resolved ?? { tone: 'dark' })
+      const n = Number(prefs.lightness) || 0
+      const clamped = Math.min(range.max, Math.max(range.min, n))
+      if (clamped !== n) commit(String(clamped))
+    }
+    const off = ctx.on('theme/change', syncRange)
+    window.addEventListener('dsh550c:ueg-palette-change', syncRange)
+    return () => {
+      if (typeof off === 'function') off()
+      window.removeEventListener('dsh550c:ueg-palette-change', syncRange)
+    }
+  }, [])
 
-  const scheme = SCHEMES.find((entry) => entry.id === prefs.scheme) ?? null
+  const rawScheme = SCHEMES.find((entry) => entry.id === prefs.scheme) ?? null
+  const scheme = rawScheme !== null ? resolveScheme(rawScheme, prefs.uegPalette) : null
   const range = lightnessRange(scheme ?? { tone: 'dark' })
   const shown = Math.min(range.max, Math.max(range.min, Number(value) || 0))
   const light = (scheme?.tone ?? 'dark') === 'light'
@@ -1870,7 +2348,7 @@ function Panel550cSkin(props) {
       defaultTab: () => 'look',
       subscribe: (refresh) => {
         const obs = new MutationObserver(refresh)
-        obs.observe(document.documentElement, { attributes: true, attributeFilter: [ATTR.skin] })
+        obs.observe(document.documentElement, { attributes: true, attributeFilter: [ATTR.skin, ATTR.uegPalette] })
         return () => obs.disconnect()
       },
     }),
@@ -1880,7 +2358,8 @@ function Panel550cSkin(props) {
 /** 当前皮肤方案名称，供顶部摘要展示。 */
 function activeSkinLabel() {
   const scheme = SCHEMES.find((entry) => entry.id === prefs.scheme)
-  return scheme === undefined ? 'DSH 默认' : '550C · ' + String(scheme.label)
+  if (scheme === undefined) return 'DSH 默认'
+  return scheme.id === 'ueg' ? 'UEG · ' + uegPaletteById(prefs.uegPalette).label : '550C · ' + String(scheme.label)
 }
 
 /** 已装版本（宿主半边注入；没有就显示未知）。 */
@@ -1896,17 +2375,33 @@ function installedVersion() {
 
 const settingsRows = [
   ctx.slots.inject('settings.550c.item', () =>
-    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-sec-look', order: 10 }, () =>
-      React.createElement(SectionRow, { title: '外观' }),
-    ),
+    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-sec-look', order: 10 }, function LookPageBar() {
+      return React.createElement(LookPageSwitchRow, {
+        readTheme: currentScheme,
+        onThemeChange: onStoredThemeChange,
+      })
+    }),
   ),
 
   ctx.slots.inject('settings.550c.item', () =>
     dsh550cSafeRegister(
       ctx,
       { name: 'settings.550c.item', id: 'skin-550c', order: 11 },
-      function ThemeRow() {
+      classicPageOnly(function ThemeRow() {
         return React.createElement(SkinRow, {
+          readTheme: currentScheme,
+          onThemeChange: onStoredThemeChange,
+          choose: setScheme,
+        })
+      }, false),
+    ),
+  ),
+  ctx.slots.inject('settings.550c.item', () =>
+    dsh550cSafeRegister(
+      ctx,
+      { name: 'settings.550c.item', id: 'skin-ueg-page', order: 15 },
+      function UegPageSlot() {
+        return React.createElement(UegSkinPage, {
           readTheme: currentScheme,
           onThemeChange: onStoredThemeChange,
           choose: setScheme,
@@ -1916,13 +2411,13 @@ const settingsRows = [
   ),
 
   ctx.slots.inject('settings.550c.item', () =>
-    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-atmosphere', order: 20 }, activeOnly(AtmosphereRow)),
+    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-atmosphere', order: 20 }, classicPageOnly(AtmosphereRow, true)),
   ),
   ctx.slots.inject('settings.550c.item', () =>
-    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-panel', order: 21 }, activeOnly(PanelRow)),
+    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-panel', order: 21 }, classicPageOnly(PanelRow, true)),
   ),
   ctx.slots.inject('settings.550c.item', () =>
-    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-furniture', order: 22 }, activeOnly(FurnitureRow)),
+    dsh550cSafeRegister(ctx, { name: 'settings.550c.item', id: 'skin-550c-furniture', order: 22 }, classicPageOnly(FurnitureRow, true)),
   ),
 
   ctx.slots.inject('settings.550c.item', () =>

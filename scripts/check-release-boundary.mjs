@@ -20,6 +20,10 @@ const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
 
 const ALLOWED_FILES = [
   'lib',
+  'assets/wandering-earth-bg.webm',
+  'assets/wandering-earth-poster.jpg',
+  'assets/ueg-seal-white.png',
+  'assets/ueg-lockup-white.png',
   'cordis.patch.yml',
   'README.md',
   'README.en.md',
@@ -32,8 +36,13 @@ const ALLOWED_FILES = [
 const REQUIRED_PACKED = [
   'lib/client.js',
   'lib/index.js',
+  'assets/wandering-earth-bg.webm',
+  'assets/wandering-earth-poster.jpg',
+  'assets/ueg-seal-white.png',
+  'assets/ueg-lockup-white.png',
   'cordis.patch.yml',
   'src/palettes.js',
+  'src/ueg.js',
   'src/page-contract.js',
   'README.md',
   'README.en.md',

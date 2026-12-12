@@ -1,7 +1,7 @@
 {
   "name": "dsh-550c-skin",
-  "version": "0.1.0-beta.8",
-  "description": "550C 皮肤：把 DeepSeek Harness 的整个界面换成 550C 控制台——四套磷光配色（琥珀/绿/青/白）、扫描线与暗角、等宽字体、机器读数栏，与 dsh-550c-boot 的开机片头同一套视觉。",
+  "version": "0.1.0-beta.9",
+  "description": "550C 与 UEG 双套件皮肤：把 DeepSeek Harness 重绘为经典 550C 磷光控制台（五套配色 + CRT + 16 核右栏仪表）或独立 UEG 联合政府航天工作台（深黑/深蓝/暗红/暖金/浅灰五套配色 + 动态流浪地球背景 + 620ms 便携身份工作台 + 写实/32K 纯粒子 3D 地球），与 dsh-550c-boot 共享同一套视觉语言。",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -12,6 +12,10 @@
   },
   "files": [
     "lib",
+    "assets/wandering-earth-bg.webm",
+    "assets/wandering-earth-poster.jpg",
+    "assets/ueg-seal-white.png",
+    "assets/ueg-lockup-white.png",
     "cordis.patch.yml",
     "README.md",
     "README.en.md",
@@ -48,6 +52,7 @@
     "dsh-plugin",
     "dsh-550c",
     "550c",
+    "ueg",
     "suite",
     "skin",
     "theme",
