@@ -1709,6 +1709,37 @@ function apply(ctx) {
   const theme = ctx.theme
   debug('apply: prefs at load =', JSON.stringify(prefs))
 
+  // The detent count comes from the model, not from the skin: every model
+  // publishes its own effort levels, and the fader has to offer exactly those.
+  // Wiring the lookup only says WHERE to ask; the dialog half decides when
+  // (once per model) and keeps its fallback detents until an answer arrives.
+  // Both catalog routes are accepted because the plugin supports DSH 0.2 and
+  // 0.3: 0.3 moved `remote.session.modelCatalog()` to `remote.models.catalog()`.
+  // Every property read is guarded — the remote service is a proxy that can
+  // throw while the connection is still coming up, and an exception here would
+  // take the whole client half down with it.
+  try {
+    catalogReader = (modelName) => {
+      try {
+        const remote = ctx.remote
+        if (remote === undefined || remote === null) return Promise.resolve(null)
+        const models = remote.models
+        if (models !== undefined && models !== null && typeof models.catalog === 'function') {
+          return Promise.resolve(models.catalog()).then((response) => pickReasoning(response, modelName))
+        }
+        const session = remote.session
+        if (session !== undefined && session !== null && typeof session.modelCatalog === 'function') {
+          return Promise.resolve(session.modelCatalog()).then((response) => pickReasoning(response, modelName))
+        }
+        return Promise.resolve(null)
+      } catch {
+        return Promise.resolve(null)
+      }
+    }
+  } catch {
+    catalogReader = null
+  }
+
   // Registration first: the activation effect below must already be able to
   // resolve one of our ids, or a user who left 550C selected would boot into
   // stock dark for the one frame before the service caught up.
