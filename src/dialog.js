@@ -142,7 +142,7 @@ const STATS_SELECTORS = [
 /* ── the rheostat ────────────────────────────────────────────────────────── */
 
 /**
- * The four detents, in the harness's own order and with its own ids.
+ * The fallback detents, in the harness's own order and with its own ids.
  *
  * The ids are the real level names the harness uses — `off`, `low`, `high`,
  * `max`, read from its own effort submenu rather than assumed. (An earlier pass
@@ -150,10 +150,16 @@ const STATS_SELECTORS = [
  *
  * The labels are what this console calls them. They are a load ladder because
  * that is exactly what the control trades: more reasoning effort is more compute
- * spent per answer, so the four steps are named the way a machine's load is
- * named — no load, light, heavy, full.
+ * spent per answer, so the steps are named the way a machine's load is named —
+ * no load, light, heavy, full.
+ *
+ * These four are only the FALLBACK: effort levels are published by each model
+ * (`off/minimal/low/medium/high/xhigh/max` and subsets), so a model that offers
+ * `medium` cannot be reached through a four-stop fader at all. `refreshStops`
+ * asks the host for the current model's own list and replaces this array; when
+ * that lookup is unavailable the four stops below keep the control working.
  */
-const LOAD_STOPS = [
+let LOAD_STOPS = [
   { id: 'off', label: '空载', load: 0.06 },
   { id: 'low', label: '轻载', load: 0.37 },
   { id: 'high', label: '重载', load: 0.68 },
@@ -178,9 +184,93 @@ const LOAD_CELLS = 56
  */
 const EFFORT_NAMES = {
   off: ['Off', '关闭', '空载', '无'],
+  minimal: ['Minimal', '最小', '微载'],
   low: ['Low', '低', '轻载'],
+  medium: ['Medium', '中', '中载'],
   high: ['High', '高', '重载'],
+  xhigh: ['Xhigh', 'XHigh', 'Extra high', '极高', '超高', '超载'],
   max: ['Max', '最高', '满载'],
+}
+
+/**
+ * What this console calls each level the host may publish.
+ *
+ * Ids outside this table are not dropped — `stopsFromEfforts` falls back to the
+ * model's own name, so a level added to the protocol later still shows up.
+ */
+const LEVEL_LABELS = {
+  off: '空载',
+  minimal: '微载',
+  low: '轻载',
+  medium: '中载',
+  high: '重载',
+  xhigh: '超载',
+  max: '满载',
+}
+
+/**
+ * Reads one model's reasoning metadata from the host, or null.
+ *
+ * Wired by the client half in `apply()`; null until that happens, which is what
+ * keeps the fader on the fallback detents instead of failing.
+ *
+ * @type {null | ((modelName: string) => Promise<object|null>)}
+ */
+let catalogReader = null
+
+/**
+ * How a detent may be spelled in the harness's effort submenu.
+ *
+ * The model's own name comes first because that is exactly the text on the
+ * option button; the table above is the translated fallback.
+ */
+const namesOf = (stop) =>
+  Array.isArray(stop.names) && stop.names.length > 0 ? stop.names : EFFORT_NAMES[stop.id] ?? []
+
+/**
+ * Turn `model.reasoning.efforts` into detents.
+ *
+ * Fewer than two levels is not a ladder — keep the fallback rather than give the
+ * user a one-stop control.
+ *
+ * @returns {Array<{ id: string, label: string, names: string[], load: number }> | null}
+ */
+function stopsFromEfforts(efforts) {
+  const list = (efforts ?? []).filter(
+    (effort) => effort !== null && typeof effort === 'object' && effort.id !== undefined && effort.id !== null,
+  )
+  if (list.length < 2) return null
+  return list.map((effort, position) => ({
+    id: effort.id,
+    label:
+      LEVEL_LABELS[effort.id] ??
+      (typeof effort.name === 'string' && effort.name !== '' ? effort.name : String(effort.id)),
+    names: [...new Set([effort.name, ...(EFFORT_NAMES[effort.id] ?? []), String(effort.id)])].filter(
+      (name) => typeof name === 'string' && name !== '',
+    ),
+    load: 0.06 + 0.92 * (position / (list.length - 1)),
+  }))
+}
+
+/**
+ * Find one model's `reasoning` in a catalog response.
+ *
+ * Both catalog routes answer in the same shape (`value.groups[].models[]`):
+ * `remote.models.catalog()` on DSH 0.3 and `remote.session.modelCatalog()` on
+ * 0.2, so the skin parses one response format either way.
+ */
+function pickReasoning(response, modelName) {
+  const groups = response === null || response === undefined ? null : response.value?.groups
+  if (!Array.isArray(groups)) return null
+  for (const group of groups) {
+    const models = group === null || group === undefined ? null : group.models
+    if (!Array.isArray(models)) continue
+    for (const model of models) {
+      if (model === null || model === undefined) continue
+      if (model.name === modelName || model.id === modelName) return model.reasoning ?? null
+    }
+  }
+  return null
 }
 
 /**
@@ -786,15 +876,67 @@ function mountDialogConsole() {
     const label = (document.querySelector('[class*="_triggerEffort"]')?.textContent ?? '').trim()
     if (label === '') return null
     for (let position = 0; position < LOAD_STOPS.length; position += 1) {
-      const names = EFFORT_NAMES[LOAD_STOPS[position].id] ?? []
+      const names = namesOf(LOAD_STOPS[position])
       // Exact first, so `Off` cannot be satisfied by a longer label containing it.
       if (names.some((name) => label === name)) return position
     }
     for (let position = 0; position < LOAD_STOPS.length; position += 1) {
-      const names = EFFORT_NAMES[LOAD_STOPS[position].id] ?? []
+      const names = namesOf(LOAD_STOPS[position])
       if (names.some((name) => label.includes(name))) return position
     }
     return null
+  }
+
+  /** The model whose detents we already asked the host about. */
+  let stopsModel = null
+  let stopsFetching = false
+
+  /**
+   * Replace the detent table: the aria bound and the current position both
+   * depend on it, so both are recomputed and the track repainted.
+   */
+  function applyStops(next) {
+    const same =
+      next.length === LOAD_STOPS.length && next.every((stop, position) => stop.id === LOAD_STOPS[position].id)
+    if (same) return
+    LOAD_STOPS = next
+    track.setAttribute('aria-valuemax', String(LOAD_STOPS.length - 1))
+    const position = appEffortIndex()
+    index = position === null ? 0 : position
+    paint()
+  }
+
+  /**
+   * Ask the host how many detents this model actually publishes.
+   *
+   * The four hardcoded levels are a subset of what models publish, and a model
+   * that offers `medium` simply cannot be reached through a four-stop fader —
+   * the option exists in the app's menu but there is no position to drag to.
+   * One lookup per model is enough: the answer cannot change without the model
+   * changing, and a failed lookup is retried on the next sync.
+   */
+  function refreshStopsFromCatalog() {
+    if (catalogReader === null || stopsFetching) return
+    const suffix = document.querySelector('[class*="_triggerEffort"]')
+    const trigger = suffix === null ? null : suffix.closest('button')
+    const label = trigger === null ? '' : trigger.getAttribute('aria-label') ?? ''
+    const zh = label.match(/当前\s*(.+?)\s*[，,]\s*推理等级/)
+    const en = zh === null ? label.match(/current\s+(.+?)\s*,\s*reasoning effort/i) : null
+    const modelName = (zh !== null ? zh[1] : en !== null ? en[1] : '').trim()
+    if (modelName === '' || modelName === stopsModel) return
+    stopsFetching = true
+    Promise.resolve()
+      .then(() => catalogReader(modelName))
+      .then((reasoning) => {
+        const next = stopsFromEfforts(reasoning === null || reasoning === undefined ? null : reasoning.efforts)
+        if (next === null) return
+        stopsModel = modelName
+        applyStops(next)
+      })
+      .catch(() => { /* the next sync tries again */ })
+      .finally(() => {
+        stopsFetching = false
+      })
   }
 
   /**
@@ -807,6 +949,8 @@ function mountDialogConsole() {
    */
   function syncFromApp() {
     if (driving || pointerActive) return
+
+    refreshStopsFromCatalog()
 
     // Availability first: a model without an effort setting has no suffix, and
     // the fader has to stop offering one. The model trigger is found by its own
@@ -1014,7 +1158,7 @@ function mountDialogConsole() {
     const suffix = document.querySelector('[class*="_triggerEffort"]')
     const trigger = suffix === null ? null : suffix.closest('button')
     if (trigger === null) return false
-    const wanted = EFFORT_NAMES[stop.id] ?? []
+    const wanted = namesOf(stop)
 
     /** What the harness itself says the level is, hidden or not. */
     const appLabel = () => (document.querySelector('[class*="_triggerEffort"]')?.textContent ?? '').trim()
