@@ -1083,22 +1083,22 @@ html[data-550c][data-550c-driving] [class*='_menu'] {
   visibility: hidden !important;
 }
 
-/* The harness offers reasoning effort inside the model dropdown. The rheostat
-   takes that over, so the dropdown's copy is hidden — two controls for one
-   setting is worse than either alone.
+/* The harness offers reasoning effort inside the model dropdown. Under the 550C
+   console (`mark='on'`), the rheostat takes that over, so the dropdown's copy
+   and suffix are hidden ONLY while 550C's rheostat is active — under UEG skin
+   or when the 550C console is off, DSH's native effort selector stays visible.
 
    Hidden, never removed: the option buttons inside are exactly what the console
    clicks to set the level for real, and a `display:none` button is still
-   clickable. The suffix on the model trigger goes too, because the rheostat now
-   states the level and saying it twice reads as two different settings.
+   clickable.
 
    layout-exempt: this rule hides one of the app's OWN nodes, which is a layout
    property on a DSH element and therefore a genuine exception to this sheet's
    rule. It is confined to the dialog box — the one region this pass is
    authorised to restructure — and it is marked and counted by
    test/layout-contract.test.mjs rather than buried inside a widened check. */
-html[data-550c] [data-550c-effort],
-html[data-550c] [class*='_triggerEffort'] {
+html[data-550c]:not([data-ueg-skin='on'])[data-550c-mark='on'] [data-550c-effort],
+html[data-550c]:not([data-ueg-skin='on'])[data-550c-mark='on'] [class*='_triggerEffort'] {
   display: none !important;
 }
 
@@ -1842,7 +1842,7 @@ html[data-550c] .c-ueg-sidebar-chrome::after {
   );
 }
 
-/* 1. 顶部常驻紧凑「UEG 通行证头栏」（点击原地展开完整身份卡抽屉） */
+/* 1. 顶部常驻「UEG 重工切角通行证模块」（45° 右上切角 + 3px 冷钢重柱 + 工业斜纹质感） */
 html[data-550c] .c-ueg-wb-idbar {
   position: relative;
   appearance: none;
@@ -1851,32 +1851,35 @@ html[data-550c] .c-ueg-wb-idbar {
   gap: 10px;
   width: 100%;
   flex: none;
-  padding: 9px 10px 9px 12px;
+  padding: 9px 10px 9px 13px;
   margin: 0 0 10px;
   border: 0;
   border-radius: 0;
   text-align: left;
   cursor: pointer;
   color: var(--u-ink);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
   background:
-    linear-gradient(90deg, rgba(var(--u-accent-rgb), 0.24) 0%, rgba(var(--u-ink-rgb), 0.04) 78%, transparent 100%) left bottom / 100% 1px no-repeat,
-    linear-gradient(90deg, rgba(var(--u-accent-rgb), 0.052) 0%, rgba(var(--u-ink-rgb), 0.012) 72%, transparent 100%);
-  box-shadow: none;
+    repeating-linear-gradient(-45deg, rgba(var(--u-ink-rgb), 0.06) 0 2px, transparent 2px 6px) right top / 34px 100% no-repeat,
+    rgba(var(--u-ink-rgb), 0.055);
+  box-shadow:
+    inset 3px 0 0 var(--u-accent),
+    inset 0 -1px 0 rgba(var(--u-ink-rgb), 0.16);
   overflow: hidden;
-  transition: background 180ms ease, opacity 180ms ease;
+  transition: background 180ms ease, box-shadow 180ms ease;
 }
 
-/* 左侧短截精密定位刻线（居中 18px，跟随配色强调色） */
 html[data-550c] .c-ueg-wb-idbar::before {
   content: '';
   position: absolute;
   left: 0;
-  top: 50%;
-  width: 2px;
-  height: 18px;
-  transform: translateY(-50%);
-  background: rgba(var(--u-accent-rgb), 0.78);
-  transition: height 200ms cubic-bezier(0.16, 1, 0.3, 1), background 180ms ease;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--u-accent-bright);
+  transform: scaleY(0.55);
+  transform-origin: center;
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html[data-550c] .c-ueg-wb-idbar::after {
@@ -1885,21 +1888,23 @@ html[data-550c] .c-ueg-wb-idbar::after {
   top: 0;
   bottom: 0;
   left: -48%;
-  width: 40%;
+  width: 36%;
   pointer-events: none;
-  background: linear-gradient(105deg, transparent, rgba(var(--u-accent-rgb), 0.10), transparent);
-  transition: left 460ms cubic-bezier(0.16, 1, 0.3, 1);
+  background: linear-gradient(105deg, transparent, rgba(var(--u-ink-rgb), 0.10), transparent);
+  transition: left 420ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html[data-550c] .c-ueg-wb-idbar:hover {
   background:
-    linear-gradient(90deg, rgba(var(--u-accent-rgb), 0.42) 0%, rgba(var(--u-ink-rgb), 0.08) 82%, transparent 100%) left bottom / 100% 1px no-repeat,
-    rgba(var(--u-accent-rgb), 0.07);
+    repeating-linear-gradient(-45deg, rgba(var(--u-ink-rgb), 0.10) 0 2px, transparent 2px 6px) right top / 40px 100% no-repeat,
+    rgba(var(--u-ink-rgb), 0.095);
+  box-shadow:
+    inset 3px 0 0 var(--u-accent-bright),
+    inset 0 -1px 0 rgba(var(--u-accent-rgb), 0.45);
 }
 
 html[data-550c] .c-ueg-wb-idbar:hover::before {
-  height: 26px;
-  background: var(--u-accent-bright);
+  transform: scaleY(1);
 }
 
 html[data-550c] .c-ueg-wb-idbar:hover::after {
@@ -1907,14 +1912,14 @@ html[data-550c] .c-ueg-wb-idbar:hover::after {
 }
 
 html[data-550c] .c-ueg-wb-idbar[data-open='on'] {
-  background:
-    linear-gradient(90deg, rgba(var(--u-accent-rgb), 0.56) 0%, rgba(var(--u-ink-rgb), 0.12) 86%, transparent 100%) left bottom / 100% 1px no-repeat,
-    rgba(var(--u-accent-rgb), 0.095);
+  background: rgba(var(--u-accent-rgb), 0.14);
+  box-shadow:
+    inset 3px 0 0 var(--u-accent-bright),
+    inset 0 -1px 0 rgba(var(--u-accent-rgb), 0.62);
 }
 
 html[data-550c] .c-ueg-wb-idbar[data-open='on']::before {
-  height: 100%;
-  background: var(--u-accent-bright);
+  transform: scaleY(1);
 }
 
 html[data-550c] .c-ueg-wb-idbar[data-state='collapsed'] {
@@ -1942,11 +1947,12 @@ html[data-550c] .c-ueg-wb-avatar {
   width: 30px;
   height: 30px;
   flex: none;
-  border-radius: 2px;
+  border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 0 100%);
   background-color: var(--u-panel);
   background-size: cover;
   background-position: center;
-  box-shadow: inset 0 0 0 1px rgba(var(--u-accent-rgb), 0.28);
+  box-shadow: inset 0 0 0 1px rgba(var(--u-ink-rgb), 0.28);
   overflow: hidden;
 }
 
@@ -2337,20 +2343,21 @@ html[data-550c] .c-ueg-wb-log-ok {
   100% { opacity: 1; clip-path: inset(0 0 0 0); transform: none; }
 }
 
-/* 4. 常驻态点开：完整 UEG 身份通行证抽屉 */
+/* 4. 常驻态点开：完整 UEG 身份通行证抽屉（更紧致克制，零灰块按钮） */
 html[data-550c] .c-ueg-wb-drawer {
   position: absolute;
-  top: 112px;
+  top: 108px;
   left: 0;
   right: 0;
-  bottom: 54px;
+  bottom: 52px;
   z-index: 14;
   display: flex;
   flex-direction: column;
-  gap: 13px;
-  padding: 15px 14px 16px;
+  gap: 10px;
+  padding: 13px 14px 14px;
   overflow-y: auto;
-  scrollbar-color: rgba(var(--u-ink-rgb), 0.18) transparent;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--u-ink-rgb), 0.16) transparent;
   border-radius: 0;
   background:
     linear-gradient(90deg, rgba(var(--u-accent-rgb), 0.42) 0%, var(--u-accent-bright) 42%, rgba(var(--u-accent-rgb), 0.14) 84%, transparent 100%) top / 100% 1px no-repeat,
@@ -2453,11 +2460,11 @@ html[data-550c] .c-ueg-wb-drserial {
 html[data-550c] .c-ueg-wb-drfields {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 7px;
-  padding: 8px 0;
+  gap: 5px;
+  padding: 7px 0;
   background:
-    linear-gradient(90deg, rgba(var(--u-ink-rgb), 0.14), transparent 90%) top / 100% 1px no-repeat,
-    linear-gradient(90deg, rgba(var(--u-ink-rgb), 0.14), transparent 90%) bottom / 100% 1px no-repeat;
+    linear-gradient(90deg, rgba(var(--u-ink-rgb), 0.12), transparent 90%) top / 100% 1px no-repeat,
+    linear-gradient(90deg, rgba(var(--u-ink-rgb), 0.12), transparent 90%) bottom / 100% 1px no-repeat;
 }
 
 html[data-550c] .c-ueg-wb-drfield {
@@ -2491,26 +2498,26 @@ html[data-550c] .c-ueg-wb-drqrrow {
 }
 
 html[data-550c] .c-ueg-wb-qr {
-  width: 82px;
-  height: 82px;
+  width: 76px;
+  height: 76px;
   flex: none;
-  border-radius: 2px;
-  box-shadow: 0 0 0 1px rgba(var(--u-accent-rgb), 0.24);
+  border-radius: 1px;
+  box-shadow: 0 0 0 1px rgba(var(--u-accent-rgb), 0.20);
   image-rendering: pixelated;
 }
 
 html[data-550c] .c-ueg-wb-drqrmeta {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 7px;
   min-width: 0;
   flex: 1;
 }
 
 html[data-550c] .c-ueg-wb-drqrhint {
   font-family: var(--dsh-550c-font-hud);
-  font-size: 8.5px;
-  line-height: 1.45;
+  font-size: 8px;
+  line-height: 1.4;
   letter-spacing: 0.14em;
   color: rgba(var(--u-ink-rgb), 0.46);
 }
@@ -2518,80 +2525,92 @@ html[data-550c] .c-ueg-wb-drqrhint {
 html[data-550c] .c-ueg-wb-dractions {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 2px;
 }
 
+/* 终末地重工切角机械操作键 */
 html[data-550c] .c-ueg-wb-draction {
   appearance: none;
   border: 0;
   border-radius: 0;
   padding: 6px 8px;
-  font-size: 11px;
-  letter-spacing: 0.08em;
+  text-align: left;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
   cursor: pointer;
-  color: rgba(var(--u-ink-rgb), 0.80);
+  color: rgba(var(--u-ink-rgb), 0.84);
   background: rgba(var(--u-ink-rgb), 0.06);
-  transition: background 160ms ease, color 160ms ease;
+  box-shadow: inset 2px 0 0 rgba(var(--u-ink-rgb), 0.36);
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+  transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease;
 }
 
 html[data-550c] .c-ueg-wb-draction:hover {
-  background: rgba(var(--u-accent-rgb), 0.16);
+  background: rgba(var(--u-ink-rgb), 0.14);
+  box-shadow: inset 3px 0 0 var(--u-accent-bright);
   color: var(--u-hi);
 }
 
 html[data-550c] .c-ueg-wb-draction-pri {
-  background:
-    linear-gradient(90deg, transparent, rgba(var(--u-accent-rgb), 0.65), transparent) bottom / 100% 1px no-repeat,
-    rgba(var(--u-accent-rgb), 0.10);
-  color: var(--u-ink);
+  background: var(--u-ink);
+  color: var(--u-bg);
+  box-shadow: none;
+  font-weight: 700;
 }
 
-/* 抽屉底部快捷硬件色盘条（5 枚圆点，一键热切换 UEG 五套配色） */
+html[data-550c] .c-ueg-wb-draction-pri:hover {
+  background: var(--u-hi);
+  color: var(--u-bg);
+  box-shadow: none;
+}
+
+/* 抽屉底部快捷硬件色盘条（切角方块重工色块） */
 html[data-550c] .c-ueg-wb-palrow {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   padding-top: 9px;
-  background: linear-gradient(90deg, rgba(var(--u-ink-rgb), 0.14), transparent 90%) top / 100% 1px no-repeat;
+  background: linear-gradient(90deg, rgba(var(--u-ink-rgb), 0.16), transparent 90%) top / 100% 1px no-repeat;
 }
 
 html[data-550c] .c-ueg-wb-pallbl {
   font-family: var(--dsh-550c-font-hud);
   font-size: 8.5px;
   letter-spacing: 0.16em;
-  color: rgba(var(--u-ink-rgb), 0.48);
+  color: rgba(var(--u-ink-rgb), 0.52);
   white-space: nowrap;
 }
 
 html[data-550c] .c-ueg-wb-pals {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 
 html[data-550c] .c-ueg-wb-paldot {
   appearance: none;
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - 4px) 0, 100% 4px, 100% 100%, 0 100%);
   cursor: pointer;
-  box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.45);
   opacity: 0.72;
-  transition: transform 160ms ease, opacity 160ms ease, box-shadow 160ms ease;
+  transition: transform 150ms ease, opacity 150ms ease, box-shadow 150ms ease;
 }
 
 html[data-550c] .c-ueg-wb-paldot:hover {
   opacity: 1;
-  transform: scale(1.14);
+  transform: translateY(-1px);
 }
 
 html[data-550c] .c-ueg-wb-paldot[data-active='on'] {
   opacity: 1;
-  transform: scale(1.16);
-  box-shadow: 0 0 0 2px var(--u-sidebar), 0 0 0 3.2px var(--u-accent-bright);
+  box-shadow: 0 0 0 1.5px var(--u-sidebar), 0 0 0 3px var(--u-accent-bright);
 }
 
 /* 5. 底部便携终端遥测坞 */
@@ -2718,73 +2737,78 @@ html[data-550c][data-ueg-skin='on'] [data-ueg-sidebar-anchor][data-ueg-wb-anim='
   animation: c-ueg-wb-layer-in 210ms cubic-bezier(0.16, 1, 0.3, 1) 525ms backwards;
 }
 
-/* 7. 左侧工作台原生宿主元素：与第一幕光学发射闸门一致的无框航天硬件语言（全色系自适应） */
+/* 7. 左侧工作台原生宿主元素：终末地冷钢切角重工交互（零改动宿主盒尺寸） */
 html[data-550c][data-ueg-skin='on'] [data-ueg-sidebar-anchor] [class*='_regionArea'] {
+  scrollbar-width: thin;
   scrollbar-color: rgba(var(--u-ink-rgb), 0.18) transparent;
 }
 
 html[data-550c][data-ueg-skin='on'] button[class*='_newSession'] {
   background:
-    linear-gradient(90deg, transparent 0%, rgba(var(--u-accent-rgb), 0.28) 22%, rgba(var(--u-accent-rgb), 0.68) 50%, rgba(var(--u-accent-rgb), 0.28) 78%, transparent 100%) top / 100% 1px no-repeat,
-    linear-gradient(90deg, transparent 0%, rgba(var(--u-accent-rgb), 0.28) 22%, rgba(var(--u-accent-rgb), 0.68) 50%, rgba(var(--u-accent-rgb), 0.28) 78%, transparent 100%) bottom / 100% 1px no-repeat,
-    linear-gradient(90deg, transparent 0%, rgba(var(--u-accent-rgb), 0.045) 22%, rgba(var(--u-accent-rgb), 0.085) 50%, rgba(var(--u-accent-rgb), 0.045) 78%, transparent 100%);
+    repeating-linear-gradient(-45deg, rgba(var(--u-ink-rgb), 0.06) 0 2px, transparent 2px 6px) right center / 28px 100% no-repeat,
+    rgba(var(--u-ink-rgb), 0.065);
   border-color: transparent;
   border-radius: 0;
-  box-shadow: none;
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
+  box-shadow:
+    inset 3px 0 0 var(--u-accent),
+    inset 0 -1px 0 rgba(var(--u-ink-rgb), 0.16);
   color: var(--u-ink);
-  font-weight: 500;
+  font-weight: 700;
   letter-spacing: 0.14em;
   text-shadow: none;
-  transition: background 180ms ease, color 160ms ease;
+  transition: background 150ms ease, color 140ms ease, box-shadow 150ms ease;
 }
 
 html[data-550c][data-ueg-skin='on'] button[class*='_newSession']:hover {
-  background:
-    linear-gradient(90deg, transparent 0%, rgba(var(--u-accent-rgb), 0.52) 16%, var(--u-accent-bright) 50%, rgba(var(--u-accent-rgb), 0.52) 84%, transparent 100%) top / 100% 1px no-repeat,
-    linear-gradient(90deg, transparent 0%, rgba(var(--u-accent-rgb), 0.52) 16%, var(--u-accent-bright) 50%, rgba(var(--u-accent-rgb), 0.52) 84%, transparent 100%) bottom / 100% 1px no-repeat,
-    linear-gradient(90deg, transparent 0%, rgba(var(--u-accent-rgb), 0.095) 18%, rgba(var(--u-accent-rgb), 0.155) 50%, rgba(var(--u-accent-rgb), 0.095) 82%, transparent 100%);
+  background: var(--u-ink);
   border-color: transparent;
   border-radius: 0;
   box-shadow: none;
-  color: var(--u-hi);
+  color: var(--u-bg);
 }
 
 html[data-550c][data-ueg-skin='on'] [class*='_collapsed'] button[class*='_newSession'] {
-  background: rgba(var(--u-accent-rgb), 0.08);
-  border-radius: 2px;
+  background: rgba(var(--u-ink-rgb), 0.09);
+  clip-path: none;
+  border-radius: 0;
+  box-shadow: inset 2px 0 0 var(--u-accent);
 }
 
 html[data-550c][data-ueg-skin='on'] [class*='_collapsed'] button[class*='_newSession']:hover {
-  background: rgba(var(--u-accent-rgb), 0.18);
+  background: var(--u-ink);
+  color: var(--u-bg);
 }
 
 html[data-550c][data-ueg-skin='on'] [class*='_panelRow'] {
-  color: rgba(var(--u-ink-rgb), 0.68);
+  color: rgba(var(--u-ink-rgb), 0.72);
   background: transparent;
   border-radius: 0;
   box-shadow: none;
-  transition: background 160ms ease, color 150ms ease, box-shadow 160ms ease;
+  transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
 html[data-550c][data-ueg-skin='on'] [class*='_panelRow']:hover {
-  color: var(--u-ink);
-  background: rgba(var(--u-accent-rgb), 0.065);
-  box-shadow: none;
+  color: var(--u-hi);
+  background: rgba(var(--u-ink-rgb), 0.065);
+  box-shadow: inset 2px 0 0 rgba(var(--u-ink-rgb), 0.36);
 }
 
 html[data-550c][data-ueg-skin='on'] [class*='_panelRow'][class*='_panelActive'] {
   color: var(--u-hi);
-  background: linear-gradient(90deg, rgba(var(--u-accent-rgb), 0.13), transparent 84%);
-  box-shadow: inset 2px 0 0 var(--u-accent);
+  background: rgba(var(--u-ink-rgb), 0.095);
+  box-shadow: inset 3px 0 0 var(--u-accent-bright);
 }
 
 html[data-550c][data-ueg-skin='on'] [data-ueg-sidebar-anchor] [class*='_sectionHeader'] {
-  background: linear-gradient(90deg, rgba(var(--u-accent-rgb), 0.16) 0%, transparent 74%) left bottom / 100% 1px no-repeat;
+  background:
+    linear-gradient(90deg, rgba(var(--u-ink-rgb), 0.42) 0 14px, rgba(var(--u-ink-rgb), 0.14) 14px, transparent 88%) left bottom / 100% 1px no-repeat;
 }
 
 html[data-550c][data-ueg-skin='on'] :where([class*='_sectionLabel']) {
-  color: rgba(var(--u-ink-rgb), 0.46);
-  letter-spacing: 0.16em;
+  color: rgba(var(--u-ink-rgb), 0.56);
+  font-weight: 700;
+  letter-spacing: 0.18em;
 }
 
 html[data-550c][data-ueg-skin='on'] :where([class*='_sectionLabel'])::before {
@@ -2794,18 +2818,18 @@ html[data-550c][data-ueg-skin='on'] :where([class*='_sectionLabel'])::before {
 html[data-550c][data-ueg-skin='on'] [class*='_searchExpanded'] {
   border-color: transparent;
   border-radius: 0;
-  background: rgba(var(--u-ink-rgb), 0.05);
-  box-shadow: inset 0 -1px 0 rgba(var(--u-accent-rgb), 0.50);
+  background: rgba(var(--u-ink-rgb), 0.065);
+  box-shadow: inset 0 -2px 0 var(--u-accent);
 }
 
 html[data-550c][data-ueg-skin='on'] [data-row-key^='workspace:'] {
-  background-image: linear-gradient(90deg, rgba(var(--u-accent-rgb), 0.20) 0 1px, transparent 1px);
+  background-image: linear-gradient(90deg, rgba(var(--u-ink-rgb), 0.28) 0 2px, transparent 2px);
   border-radius: 0;
-  color: rgba(var(--u-ink-rgb), 0.82);
+  color: rgba(var(--u-ink-rgb), 0.86);
 }
 
 html[data-550c][data-ueg-skin='on'] [class*='_projectRow']:hover {
-  background: rgba(var(--u-accent-rgb), 0.065);
+  background: rgba(var(--u-ink-rgb), 0.065);
   color: var(--u-hi);
 }
 
@@ -2817,23 +2841,24 @@ html[data-550c][data-ueg-skin='on'] [data-row-key^='session:']::after {
 html[data-550c][data-ueg-skin='on'] [data-row-key^='session:'] {
   color: rgba(var(--u-ink-rgb), 0.72);
   border-radius: 0;
-  transition: background 160ms ease, color 150ms ease, box-shadow 160ms ease;
+  transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
 html[data-550c][data-ueg-skin='on'] [data-row-key^='session:'] :where(time) {
-  color: rgba(var(--u-ink-rgb), 0.40);
+  color: rgba(var(--u-ink-rgb), 0.42);
   font-variant-numeric: tabular-nums;
 }
 
 html[data-550c][data-ueg-skin='on'] [data-row-key^='session:']:not([aria-selected='true']):hover {
-  background: rgba(var(--u-accent-rgb), 0.065);
+  background: rgba(var(--u-ink-rgb), 0.055);
+  box-shadow: inset 2px 0 0 rgba(var(--u-ink-rgb), 0.28);
   color: var(--u-ink);
 }
 
 html[data-550c][data-ueg-skin='on'] [data-row-key^='session:'][aria-selected='true'],
 html[data-550c][data-ueg-skin='on'] [class*='_sessionRow'][class*='_selected'] {
-  background: linear-gradient(90deg, rgba(var(--u-accent-rgb), 0.13) 0%, transparent 82%);
-  box-shadow: inset 2px 0 0 var(--u-accent);
+  background: rgba(var(--u-ink-rgb), 0.09);
+  box-shadow: inset 3px 0 0 var(--u-accent-bright);
   color: var(--u-hi);
 }
 
@@ -2856,16 +2881,17 @@ html[data-550c][data-ueg-skin='on'] [data-rightbar-col] [data-sidebar-right-open
 }
 
 html[data-550c][data-ueg-skin='on'] [data-rightbar-col] [class*='tabBody'] {
-  scrollbar-color: rgba(var(--u-ink-rgb), 0.18) transparent;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--u-ink-rgb), 0.16) transparent;
 }
 
-/* ── UEG 独立右侧边栏：轨道作战与行星推力统筹台 ── */
+/* ── UEG 独立右侧边栏：精炼无框轨道作战与行星推力统筹台 ── */
 html[data-550c] .c-ueg-ops {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin: 0 0 8px;
-  padding: 2px 6px 0;
+  gap: 8px;
+  margin: 0 0 6px;
+  padding: 0 6px;
   font-family: var(--dsh-550c-font-hud);
   color: var(--u-ink);
   user-select: none;
@@ -2878,20 +2904,22 @@ html[data-550c] .c-ueg-ops[data-collapsed='1'] {
 html[data-550c] .c-ueg-ops[data-wide='on'] {
   display: grid;
   grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
-  column-gap: 18px;
-  row-gap: 12px;
+  column-gap: 16px;
+  row-gap: 8px;
   align-items: stretch;
 }
 
-/* 1. 指挥抬头 */
+/* 1. 终末地重工业指挥抬头（粗重底梁 + 工业斜纹尾端 + 反白硬块延迟章） */
 html[data-550c] .c-ueg-ops-head {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 5px 2px 9px;
-  background: linear-gradient(90deg, rgba(var(--u-accent-rgb), 0.34), rgba(var(--u-ink-rgb), 0.06) 78%, transparent) left bottom / 100% 1px no-repeat;
+  gap: 8px;
+  padding: 4px 4px 8px;
+  background:
+    linear-gradient(90deg, var(--u-accent-bright) 0 22px, rgba(var(--u-ink-rgb), 0.22) 22px, rgba(var(--u-ink-rgb), 0.08) 100%) left bottom / 100% 2px no-repeat,
+    repeating-linear-gradient(-45deg, rgba(var(--u-ink-rgb), 0.05) 0 2px, transparent 2px 6px) right top / 46px calc(100% - 2px) no-repeat;
 }
 
 html[data-550c] .c-ueg-ops-head-l,
@@ -2907,23 +2935,24 @@ html[data-550c] .c-ueg-ops-seal {
   height: 15px;
   object-fit: contain;
   flex: none;
-  opacity: 0.9;
+  opacity: 0.94;
 }
 
 html[data-550c] .c-ueg-ops-title {
   font-size: 9.5px;
-  font-weight: 600;
+  font-weight: 800;
   letter-spacing: 0.20em;
   color: var(--u-ink);
   white-space: nowrap;
 }
 
 html[data-550c] .c-ueg-ops-permit {
-  font-size: 8.5px;
+  font-size: 8px;
+  font-weight: 600;
   letter-spacing: 0.14em;
-  color: rgba(var(--u-ink-rgb), 0.50);
-  padding-left: 8px;
-  background: linear-gradient(180deg, transparent, rgba(var(--u-accent-rgb), 0.34), transparent) left center / 1px 10px no-repeat;
+  color: rgba(var(--u-ink-rgb), 0.56);
+  padding: 1px 6px;
+  background: rgba(var(--u-ink-rgb), 0.07);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2934,15 +2963,19 @@ html[data-550c] .c-ueg-ops:not([data-wide='on']) .c-ueg-ops-permit {
 }
 
 html[data-550c] .c-ueg-ops-link {
-  font-size: 8.5px;
+  padding: 2px 5px;
+  font-size: 8px;
+  font-weight: 700;
   letter-spacing: 0.14em;
-  color: rgba(var(--u-ink-rgb), 0.46);
+  color: rgba(var(--u-ink-rgb), 0.62);
+  background: rgba(var(--u-ink-rgb), 0.08);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 html[data-550c] .c-ueg-ops-link[data-live='on'] {
-  color: rgba(var(--u-ink-rgb), 0.80);
+  color: var(--u-ink);
+  background: rgba(var(--u-ink-rgb), 0.12);
 }
 
 html[data-550c] .c-ueg-ops-link[data-live='on']::before {
@@ -2950,30 +2983,35 @@ html[data-550c] .c-ueg-ops-link[data-live='on']::before {
   display: inline-block;
   width: 4px;
   height: 4px;
-  margin-right: 5px;
+  margin-right: 4px;
   vertical-align: 1px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--u-accent-bright);
 }
 
 html[data-550c] .c-ueg-ops-clock {
-  font-size: 9.5px;
-  font-weight: 500;
+  font-size: 10px;
+  font-weight: 700;
   letter-spacing: 0.10em;
-  color: rgba(var(--u-ink-rgb), 0.88);
+  color: var(--u-ink);
   font-variant-numeric: tabular-nums;
 }
 
-/* 2. 《流浪地球》“再见太阳系”3D 实时侧视推进视口 */
+/* 2. 《流浪地球》3D 实时侧视推进视口（冷钢工程摇篮 + 四角定位刻标） */
 html[data-550c] .c-ueg-ops-radar {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  min-height: 196px;
-  padding: 6px 2px 4px;
-  background: none;
+  min-height: 192px;
+  padding: 6px 8px;
+  background:
+    linear-gradient(90deg, rgba(var(--u-ink-rgb), 0.42) 0 10px, transparent 10px) left top / 100% 1px no-repeat,
+    linear-gradient(180deg, rgba(var(--u-ink-rgb), 0.42) 0 10px, transparent 10px) left top / 1px 100% no-repeat,
+    linear-gradient(270deg, rgba(var(--u-ink-rgb), 0.42) 0 10px, transparent 10px) right bottom / 100% 1px no-repeat,
+    linear-gradient(0deg, rgba(var(--u-ink-rgb), 0.42) 0 10px, transparent 10px) right bottom / 1px 100% no-repeat,
+    rgba(var(--u-ink-rgb), 0.025);
 }
 
 html[data-550c] .c-ueg-ops-rmeta {
@@ -2988,7 +3026,8 @@ html[data-550c] .c-ueg-ops-rmeta {
 }
 
 html[data-550c] .c-ueg-ops-rtag {
-  color: rgba(var(--u-ink-rgb), 0.48);
+  font-weight: 600;
+  color: rgba(var(--u-ink-rgb), 0.56);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3002,16 +3041,16 @@ html[data-550c] .c-ueg-ops-rtag[data-hot='on'] {
 html[data-550c] .c-ueg-ops-rval {
   flex: none;
   white-space: nowrap;
-  font-weight: 500;
+  font-weight: 700;
   letter-spacing: 0.12em;
-  color: rgba(var(--u-ink-rgb), 0.80);
+  color: var(--u-ink);
   font-variant-numeric: tabular-nums;
 }
 
 html[data-550c] .c-ueg-ops-canvas {
   display: block;
   width: 100%;
-  height: 168px;
+  height: 162px;
   margin: 4px 0;
   cursor: grab;
   touch-action: none;
@@ -3023,15 +3062,15 @@ html[data-550c] .c-ueg-ops-canvas:active {
 
 html[data-550c] .c-ueg-ops[data-wide='on'] .c-ueg-ops-canvas {
   width: 100%;
-  height: 178px;
+  height: 174px;
 }
 
-/* 3. 右侧任务遥测与实时波形模块（零框线，纯顶光丝 + 左上 18px 校准缺口） */
+/* 3. 右侧任务遥测：终末地冷钢重工信号分析仪 + 切角机械分段荷载模块 + 逐核工业矩阵 */
 html[data-550c] .c-ueg-ops-tele {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-start;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -3039,158 +3078,296 @@ html[data-550c] .c-ueg-ops-mod {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 10px 2px 4px;
-  background: linear-gradient(90deg, rgba(var(--u-accent-rgb), 0.28), rgba(var(--u-ink-rgb), 0.04) 80%, transparent) left top / 100% 1px no-repeat;
+  gap: 6px;
+  padding: 7px 8px 7px 10px;
+  background: rgba(var(--u-ink-rgb), 0.032);
+  box-shadow:
+    inset 3px 0 0 rgba(var(--u-ink-rgb), 0.28),
+    inset 0 1px 0 rgba(var(--u-ink-rgb), 0.12);
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
 }
 
-html[data-550c] .c-ueg-ops-mod::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 18px;
-  height: 1px;
-  background: var(--u-accent-bright);
-  pointer-events: none;
+html[data-550c] .c-ueg-ops-mod-up {
+  flex: 1 1 auto;
+}
+
+html[data-550c] .c-ueg-ops-mod-node {
+  flex: none;
 }
 
 html[data-550c] .c-ueg-ops-modhead {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   font-size: 8.5px;
-  letter-spacing: 0.22em;
-  color: rgba(var(--u-ink-rgb), 0.48);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: rgba(var(--u-ink-rgb), 0.62);
+  min-width: 0;
+}
+
+html[data-550c] .c-ueg-ops-headgrp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* 终末地反白工程编号章（01 / 02） */
+html[data-550c] .c-ueg-ops-idx {
+  display: inline-block;
+  padding: 1px 4px;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.15;
+  color: var(--u-bg);
+  background: var(--u-ink);
+  flex: none;
 }
 
 html[data-550c] .c-ueg-ops-modnum {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
   color: var(--u-ink);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 html[data-550c] .c-ueg-ops-meta {
   font-style: normal;
   font-size: 8px;
-  letter-spacing: 0.14em;
-  color: rgba(var(--u-ink-rgb), 0.44);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: rgba(var(--u-ink-rgb), 0.48);
   font-variant-numeric: tabular-nums;
-}
-
-html[data-550c] .c-ueg-ops-uprow {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
+  white-space: nowrap;
 }
 
 html[data-550c] .c-ueg-ops-dot {
-  width: 4.5px;
-  height: 4.5px;
-  border-radius: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 0;
   flex: none;
-  background: var(--u-accent);
+  background: rgba(var(--u-ink-rgb), 0.56);
+  transition: background 160ms ease;
+}
+
+html[data-550c] .c-ueg-ops-dot[data-hot='on'] {
+  background: var(--u-accent-bright);
 }
 
 html[data-550c] .c-ueg-ops-upstate {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  color: var(--u-ink);
+  padding: 1px 5px;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: rgba(var(--u-ink-rgb), 0.78);
+  background: rgba(var(--u-ink-rgb), 0.09);
   flex: none;
 }
 
 html[data-550c] .c-ueg-ops-upstate[data-hot='on'] {
-  color: var(--u-accent-bright);
+  color: var(--u-bg);
+  background: var(--u-accent-bright);
 }
 
-html[data-550c] .c-ueg-ops-chan {
-  margin-left: auto;
-  font-size: 8.5px;
-  letter-spacing: 0.10em;
-  color: rgba(var(--u-ink-rgb), 0.44);
+/* 终末地重工脉冲信号分析仪画布 */
+html[data-550c] .c-ueg-ops-scope-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 52px;
+  height: 56px;
+  width: 100%;
+  background: rgba(var(--u-bg-rgb), 0.45);
+  box-shadow: inset 0 0 0 1px rgba(var(--u-ink-rgb), 0.08);
+}
+
+html[data-550c] .c-ueg-ops[data-wide='on'] .c-ueg-ops-scope-wrap {
+  min-height: 58px;
+  height: auto;
+}
+
+html[data-550c] .c-ueg-ops-scope {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+html[data-550c] .c-ueg-ops-chfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 6px;
+  background: rgba(var(--u-ink-rgb), 0.045);
+  font-size: 7.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: rgba(var(--u-ink-rgb), 0.50);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+
+html[data-550c] .c-ueg-ops-chan-l {
+  flex: none;
+  white-space: nowrap;
+}
+
+html[data-550c] .c-ueg-ops-chan-r {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* 28 格实时波形仪 */
-html[data-550c] .c-ueg-ops-spark {
+/* 双切角重工机械分段荷载块（CPU / MEM：彻底告别轻飘圆表盘与细进度条） */
+html[data-550c] .c-ueg-ops-slabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+html[data-550c] .c-ueg-ops-slab {
   display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 36px;
-  padding: 4px 0 2px;
-  background: linear-gradient(90deg, rgba(var(--u-ink-rgb), 0.14), transparent 92%) left bottom / 100% 1px no-repeat;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 7px 6px 8px;
+  background: rgba(var(--u-bg-rgb), 0.52);
+  box-shadow:
+    inset 2px 0 0 rgba(var(--u-ink-rgb), 0.45),
+    inset 0 -1px 0 rgba(var(--u-ink-rgb), 0.10);
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+  min-width: 0;
 }
 
-html[data-550c] .c-ueg-ops-spark i {
-  display: block;
-  flex: 1;
-  min-height: 2px;
-  background: linear-gradient(180deg, rgba(var(--u-accent-rgb), 0.85), rgba(var(--u-accent-rgb), 0.24));
-  transition: height 260ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-html[data-550c] .c-ueg-ops-spark i[data-hot='on'] {
-  background: linear-gradient(180deg, var(--u-accent-bright), rgba(var(--u-accent-rgb), 0.48));
-}
-
-/* 节点算力双条 */
-html[data-550c] .c-ueg-ops-barrow {
+html[data-550c] .c-ueg-ops-slab-top {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 17px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
 }
 
-html[data-550c] .c-ueg-ops-barkey {
-  width: 28px;
-  flex: none;
-  font-size: 9px;
-  letter-spacing: 0.14em;
-  color: rgba(var(--u-ink-rgb), 0.58);
+html[data-550c] .c-ueg-ops-slab-key {
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: rgba(var(--u-ink-rgb), 0.52);
+  white-space: nowrap;
 }
 
-html[data-550c] .c-ueg-ops-track {
-  position: relative;
-  flex: 1;
-  height: 2px;
-  background: rgba(var(--u-ink-rgb), 0.12);
+html[data-550c] .c-ueg-ops-slab-sub {
+  font-style: normal;
+  font-size: 7px;
+  letter-spacing: 0.08em;
+  color: rgba(var(--u-ink-rgb), 0.42);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-html[data-550c] .c-ueg-ops-fill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 0;
-  background: linear-gradient(90deg, rgba(var(--u-accent-rgb), 0.55), var(--u-accent-bright));
-  transition: width 240ms ease;
-}
-
-html[data-550c] .c-ueg-ops-barnum {
-  width: 40px;
-  flex: none;
-  text-align: right;
-  font-size: 10px;
-  font-weight: 500;
+html[data-550c] .c-ueg-ops-slab-val {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.05;
   color: var(--u-ink);
   font-variant-numeric: tabular-nums;
 }
 
-/* 4. 实时战术现场控制条（3 枚真交互无框开关） */
+/* 12 格硬边重工分段功率阵 */
+html[data-550c] .c-ueg-ops-blocks {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 2px;
+  height: 7px;
+  margin-top: 1px;
+}
+
+html[data-550c] .c-ueg-ops-block {
+  display: block;
+  height: 100%;
+  background: rgba(var(--u-ink-rgb), 0.10);
+  transition: background-color 180ms ease;
+}
+
+html[data-550c] .c-ueg-ops-block[data-lit='on'] {
+  background: rgba(var(--u-accent-rgb), 0.78);
+}
+
+html[data-550c] .c-ueg-ops-block[data-head='on'] {
+  background: var(--u-hi);
+}
+
+html[data-550c] .c-ueg-ops-block[data-hot='on'] {
+  background: #e84c44;
+}
+
+/* 逐核硬边重工微柱矩阵 */
+html[data-550c] .c-ueg-ops-cores {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 6px;
+  background: rgba(var(--u-bg-rgb), 0.48);
+  box-shadow: inset 0 0 0 1px rgba(var(--u-ink-rgb), 0.07);
+}
+
+html[data-550c] .c-ueg-ops-cores-lbl {
+  flex: none;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: rgba(var(--u-ink-rgb), 0.46);
+}
+
+html[data-550c] .c-ueg-ops-cores-grid {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 2.5px;
+  height: 12px;
+  min-width: 0;
+}
+
+html[data-550c] .c-ueg-ops-core-slot {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(var(--u-ink-rgb), 0.08);
+}
+
+html[data-550c] .c-ueg-ops-core-blade {
+  display: block;
+  width: 100%;
+  min-height: 2px;
+  border-radius: 0;
+  background: rgba(var(--u-accent-rgb), 0.68);
+  transition: height 240ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease;
+}
+
+html[data-550c] .c-ueg-ops-core-blade[data-warm='on'] {
+  background: var(--u-accent-bright);
+}
+
+html[data-550c] .c-ueg-ops-core-blade[data-hot='on'] {
+  background: #e84c44;
+}
+
+/* 4. 终末地重工切角机械切换面板（01/02/03 编号切角金属块 + 粗实底锁条） */
 html[data-550c] .c-ueg-ops-ctrl {
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  padding-top: 4px;
+  gap: 5px;
+  padding: 0;
+  background: none;
 }
 
 html[data-550c] .c-ueg-ops-cbtn {
@@ -3198,7 +3375,7 @@ html[data-550c] .c-ueg-ops-cbtn {
   appearance: none;
   border: 0;
   border-radius: 0;
-  padding: 8px 8px 7px;
+  padding: 7px 8px 8px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -3206,48 +3383,76 @@ html[data-550c] .c-ueg-ops-cbtn {
   cursor: pointer;
   text-align: left;
   color: var(--u-ink);
-  background:
-    linear-gradient(90deg, rgba(var(--u-accent-rgb), 0.30), rgba(var(--u-ink-rgb), 0.06) 80%, transparent) left top / 100% 1px no-repeat,
-    linear-gradient(90deg, rgba(var(--u-ink-rgb), 0.12), transparent 85%) left bottom / 100% 1px no-repeat,
-    rgba(var(--u-ink-rgb), 0.032);
-  transition: background 180ms ease, color 160ms ease;
+  background: rgba(var(--u-ink-rgb), 0.048);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--u-ink-rgb), 0.12),
+    inset 0 -2px 0 rgba(var(--u-ink-rgb), 0.14);
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%);
+  transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease;
 }
 
 html[data-550c] .c-ueg-ops-cbtn::before {
   content: '';
   position: absolute;
   left: 0;
-  top: 0;
-  width: 14px;
-  height: 1px;
-  background: rgba(var(--u-accent-rgb), 0.72);
-  transition: width 200ms cubic-bezier(0.16, 1, 0.3, 1), background 160ms ease;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  transform: scaleX(0);
+  transform-origin: left center;
+  background: var(--u-accent-bright);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html[data-550c] .c-ueg-ops-cbtn:hover {
   background:
-    linear-gradient(90deg, rgba(var(--u-accent-rgb), 0.64), rgba(var(--u-ink-rgb), 0.12) 86%, transparent) left top / 100% 1px no-repeat,
-    linear-gradient(90deg, rgba(var(--u-accent-rgb), 0.32), transparent 88%) left bottom / 100% 1px no-repeat,
-    rgba(var(--u-accent-rgb), 0.085);
+    repeating-linear-gradient(-45deg, rgba(var(--u-ink-rgb), 0.06) 0 2px, transparent 2px 6px) right top / 26px 100% no-repeat,
+    rgba(var(--u-ink-rgb), 0.10);
 }
 
 html[data-550c] .c-ueg-ops-cbtn:hover::before,
 html[data-550c] .c-ueg-ops-cbtn[data-active='on']::before {
-  width: 100%;
-  background: var(--u-accent-bright);
+  transform: scaleX(1);
+}
+
+html[data-550c] .c-ueg-ops-cbtn[data-active='on'] {
+  background: rgba(var(--u-ink-rgb), 0.075);
+}
+
+html[data-550c] .c-ueg-ops-chead {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+}
+
+html[data-550c] .c-ueg-ops-cidx {
+  font-style: normal;
+  font-size: 7px;
+  font-weight: 800;
+  padding: 1px 3px;
+  line-height: 1.1;
+  color: var(--u-bg);
+  background: rgba(var(--u-ink-rgb), 0.52);
+  flex: none;
+}
+
+html[data-550c] .c-ueg-ops-cbtn[data-active='on'] .c-ueg-ops-cidx {
+  background: var(--u-ink);
 }
 
 html[data-550c] .c-ueg-ops-ckey {
-  font-size: 8px;
-  letter-spacing: 0.16em;
-  color: rgba(var(--u-ink-rgb), 0.50);
+  font-size: 7.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: rgba(var(--u-ink-rgb), 0.52);
   white-space: nowrap;
 }
 
 html[data-550c] .c-ueg-ops-cval {
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.10em;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
   color: var(--u-ink);
   white-space: nowrap;
   overflow: hidden;
@@ -3255,28 +3460,32 @@ html[data-550c] .c-ueg-ops-cval {
   max-width: 100%;
 }
 
-/* 5. 实时轨道日志流 */
+html[data-550c] .c-ueg-ops-cbtn[data-active='on'] .c-ueg-ops-cval {
+  color: var(--u-hi);
+}
+
+/* 5. 实时轨道日志流（冷钢凹槽 + 3px 重钢左锚柱） */
 html[data-550c] .c-ueg-ops-feed {
   grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 7px 6px 6px 10px;
-  background:
-    linear-gradient(180deg, rgba(var(--u-accent-rgb), 0.48), rgba(var(--u-accent-rgb), 0.10)) left center / 1px 100% no-repeat,
-    linear-gradient(90deg, rgba(var(--u-accent-rgb), 0.032), transparent 85%);
+  gap: 3px;
+  padding: 6px 8px 6px 10px;
+  background: rgba(var(--u-ink-rgb), 0.032);
+  box-shadow: inset 3px 0 0 rgba(var(--u-ink-rgb), 0.42);
 }
 
 html[data-550c] .c-ueg-ops-feedhead {
-  font-size: 8px;
-  letter-spacing: 0.22em;
-  color: rgba(var(--u-ink-rgb), 0.40);
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.20em;
+  color: rgba(var(--u-ink-rgb), 0.48);
 }
 
 html[data-550c] .c-ueg-ops-feedlist {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2.5px;
 }
 
 html[data-550c] .c-ueg-ops-feedrow {
@@ -3286,7 +3495,7 @@ html[data-550c] .c-ueg-ops-feedrow {
   font-size: 9px;
   line-height: 1.4;
   letter-spacing: 0.08em;
-  color: rgba(var(--u-ink-rgb), 0.54);
+  color: rgba(var(--u-ink-rgb), 0.56);
   white-space: nowrap;
   overflow: hidden;
 }
@@ -3296,12 +3505,13 @@ html[data-550c] .c-ueg-ops-feedrow:first-child {
 }
 
 html[data-550c] .c-ueg-ops-feedrow-hi {
-  color: rgba(var(--u-ink-rgb), 0.90);
+  color: var(--u-ink);
+  font-weight: 600;
 }
 
 html[data-550c] .c-ueg-ops-feedts {
   flex: none;
-  color: rgba(var(--u-ink-rgb), 0.38);
+  color: rgba(var(--u-ink-rgb), 0.40);
   font-variant-numeric: tabular-nums;
 }
 
@@ -3310,15 +3520,18 @@ html[data-550c] .c-ueg-ops-feedtxt {
   text-overflow: ellipsis;
 }
 
-/* 6. 底部快速调度分隔标尺 */
+/* 6. 底部快速调度重工分隔标尺 */
 html[data-550c] .c-ueg-ops-dispatch {
   grid-column: 1 / -1;
   margin-top: 2px;
-  padding: 10px 2px 2px;
-  font-size: 8.5px;
-  letter-spacing: 0.24em;
-  color: rgba(var(--u-ink-rgb), 0.44);
-  background: linear-gradient(90deg, rgba(var(--u-accent-rgb), 0.24), rgba(var(--u-ink-rgb), 0.04) 72%, transparent) left top / 100% 1px no-repeat;
+  padding: 8px 4px 2px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: rgba(var(--u-ink-rgb), 0.52);
+  background:
+    linear-gradient(90deg, rgba(var(--u-ink-rgb), 0.48) 0 18px, rgba(var(--u-ink-rgb), 0.14) 18px, transparent 92%) left top / 100% 1px no-repeat,
+    repeating-linear-gradient(-45deg, rgba(var(--u-ink-rgb), 0.08) 0 2px, transparent 2px 6px) right top / 38px 6px no-repeat;
 }
 
 /* 彻底拆除右栏底部四张肥大圆角工具卡片，改为无框航天指令行（全色系自适应） */
@@ -3450,6 +3663,31 @@ html[data-550c][data-ueg-skin='on'][data-550c-tone='light'] [data-composer-card]
 
 html[data-550c][data-ueg-skin='on'][data-550c-tone='light'] .c-ueg-wb-drawer {
   box-shadow: 0 16px 38px rgba(18, 32, 52, 0.18);
+}
+
+/* 浅灰模式（极地冰雾）终末地遥测槽调优 */
+
+html[data-550c][data-ueg-skin='on'][data-550c-tone='light'] .c-ueg-ops-scope-wrap,
+html[data-550c][data-ueg-skin='on'][data-550c-tone='light'] .c-ueg-ops-slab,
+html[data-550c][data-ueg-skin='on'][data-550c-tone='light'] .c-ueg-ops-cores {
+  background: rgba(255, 255, 255, 0.58);
+}
+
+html[data-550c][data-ueg-skin='on'][data-550c-tone='light'] .c-ueg-ops-block[data-lit='on'] {
+  background: rgba(26, 86, 158, 0.72);
+}
+
+html[data-550c][data-ueg-skin='on'][data-550c-tone='light'] .c-ueg-ops-block[data-head='on'] {
+  background: #143666;
+}
+
+html[data-550c][data-ueg-skin='on'][data-550c-tone='light'] .c-ueg-effort[data-ueg-level='max'] .c-ueg-effort-node[data-active='1'] {
+  background: #c63333;
+  box-shadow: none;
+}
+
+html[data-550c][data-ueg-skin='on'][data-550c-tone='light'] .c-ueg-ops-cbtn[data-active='on'] .c-ueg-ops-cval {
+  color: var(--u-accent);
 }
 
 /* 浅色模式彻底去掉纯黑视口框，3D 流浪地球与钴蓝尾流直接透明融进浅灰侧栏（由 WebGL u_light 浅色光学分支渲染） */

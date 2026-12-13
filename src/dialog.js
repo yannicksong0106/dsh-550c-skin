@@ -142,46 +142,10 @@ const STATS_SELECTORS = [
 /* ── the rheostat ────────────────────────────────────────────────────────── */
 
 /**
- * The four detents, in the harness's own order and with its own ids.
- *
- * The ids are the real level names the harness uses — `off`, `low`, `high`,
- * `max`, read from its own effort submenu rather than assumed. (An earlier pass
- * assumed `default/low/high/max`; the real set has no `default`, it has `off`.)
- *
- * The labels are what this console calls them. They are a load ladder because
- * that is exactly what the control trades: more reasoning effort is more compute
- * spent per answer, so the four steps are named the way a machine's load is
- * named — no load, light, heavy, full.
- */
-const LOAD_STOPS = [
-  { id: 'off', label: '空载', load: 0.06 },
-  { id: 'low', label: '轻载', load: 0.37 },
-  { id: 'high', label: '重载', load: 0.68 },
-  { id: 'max', label: '满载', load: 0.98 },
-]
-
-/**
- * How many blocks the load track is made of.
- *
- * Dense on purpose: the fader covers ~430px, so this works out at roughly 7px per
- * block including its gap — small enough that the row reads as a texture and a
- * partial level is still legible, large enough that the individual blocks stay
- * countable, which is what makes it read as loading cells rather than a gradient.
+ * 算力荷载推子的档位改为由 `src/effort.js` 动态从 DSH 模型目录解析（支持 4/5/6/7/任意档位，
+ * 拿不到目录时无痛回退为经典四档 `DEFAULT_EFFORT_STOPS`）。
  */
 const LOAD_CELLS = 56
-
-/**
- * How each detent is spelled in the harness's own effort submenu.
- *
- * Matched against the option's text, so the drive works in either language and
- * does not depend on the skin knowing the app's internals beyond the label.
- */
-const EFFORT_NAMES = {
-  off: ['Off', '关闭', '空载', '无'],
-  low: ['Low', '低', '轻载'],
-  high: ['High', '高', '重载'],
-  max: ['Max', '最高', '满载'],
-}
 
 /**
  * Mount the console inside the composer.
@@ -293,12 +257,15 @@ function mountDialogConsole() {
   loadKey.className = 'c-load-key'
   loadKey.textContent = '算力荷载'
 
+  let stops = DEFAULT_EFFORT_STOPS
+  let stopsKey = effortStopsKey(stops)
+
   const track = document.createElement('div')
   track.className = 'c-load-track'
   track.setAttribute('role', 'slider')
   track.setAttribute('aria-label', loadKey.textContent)
   track.setAttribute('aria-valuemin', '0')
-  track.setAttribute('aria-valuemax', String(LOAD_STOPS.length - 1))
+  track.setAttribute('aria-valuemax', String(stops.length - 1))
   // Stated from the start rather than only when it changes: a slider that never
   // says whether it is enabled leaves the reader guessing, and `setUnavailable`
   // would otherwise be the first thing to write this attribute at all.
@@ -326,17 +293,24 @@ function mountDialogConsole() {
     cells.appendChild(cell)
     cellNodes.push(cell)
   }
-  // 四个物理定位刻度槽：拖拽时配合磁吸阻尼提供明确的档位手感与精准视觉锚点。
+  // 物理定位刻度槽：随当前模型的实际档位数动态重建，拖拽时配合磁吸阻尼提供明确手感。
   const detents = document.createElement('div')
   detents.className = 'c-load-detents'
   detents.setAttribute('aria-hidden', 'true')
-  const notchNodes = LOAD_STOPS.map((stop) => {
-    const notch = document.createElement('span')
-    notch.className = 'c-load-notch'
-    notch.style.left = (stop.load * 100).toFixed(1) + '%'
-    detents.appendChild(notch)
-    return notch
-  })
+  let notchNodes = []
+  function rebuildNotches() {
+    if (typeof detents.replaceChildren === 'function') detents.replaceChildren()
+    else while (detents.children.length > 0) detents.children[0].remove()
+    notchNodes = stops.map((stop) => {
+      const notch = document.createElement('span')
+      notch.className = 'c-load-notch'
+      notch.style.left = (stop.load * 100).toFixed(2) + '%'
+      detents.appendChild(notch)
+      return notch
+    })
+    track.setAttribute('aria-valuemax', String(Math.max(0, stops.length - 1)))
+  }
+  rebuildNotches()
   const thumb = document.createElement('div')
   thumb.className = 'c-load-thumb'
   track.append(cells, detents, thumb)
@@ -396,11 +370,7 @@ function mountDialogConsole() {
    * level options, and a `display:none` element is still clickable.
    */
   function markEffortCell() {
-    for (const cell of document.querySelectorAll('[class*="_cell"]')) {
-      if (cell.hasAttribute('data-550c-effort')) continue
-      const label = (cell.querySelector('[class*="_cellLabel"]')?.textContent ?? '').trim()
-      if (/推理|等级|Effort|Reasoning/i.test(label)) cell.setAttribute('data-550c-effort', '')
-    }
+    markEffortCells()
   }
 
   function attach() {
@@ -783,18 +753,33 @@ function mountDialogConsole() {
    * @returns {number|null} index into `LOAD_STOPS`, or null when unreadable.
    */
   function appEffortIndex() {
-    const label = (document.querySelector('[class*="_triggerEffort"]')?.textContent ?? '').trim()
-    if (label === '') return null
-    for (let position = 0; position < LOAD_STOPS.length; position += 1) {
-      const names = EFFORT_NAMES[LOAD_STOPS[position].id] ?? []
-      // Exact first, so `Off` cannot be satisfied by a longer label containing it.
-      if (names.some((name) => label === name)) return position
+    const label = readComposerEffortLabel(card())
+    return matchEffortStopIndex(stops, label)
+  }
+
+  /** 根据当前模型刷新动态档位列表（切换模型或目录到达时平滑重建刻度）。 */
+  function syncDynamicStops() {
+    const host = card()
+    const resolved = resolveComposerEffortStops(host)
+    const nextKey = effortStopsKey(resolved.stops)
+    let changed = false
+    if (nextKey !== stopsKey) {
+      const prevId = stops[index]?.id ?? null
+      stops = resolved.stops
+      stopsKey = nextKey
+      rebuildNotches()
+      const byApp = appEffortIndex()
+      if (byApp !== null) {
+        index = byApp
+      } else if (prevId !== null) {
+        const keep = stops.findIndex((s) => s.id === prevId)
+        index = keep !== -1 ? keep : Math.min(index, stops.length - 1)
+      } else {
+        index = Math.min(index, stops.length - 1)
+      }
+      changed = true
     }
-    for (let position = 0; position < LOAD_STOPS.length; position += 1) {
-      const names = EFFORT_NAMES[LOAD_STOPS[position].id] ?? []
-      if (names.some((name) => label.includes(name))) return position
-    }
-    return null
+    return { resolved, changed }
   }
 
   /**
@@ -808,14 +793,21 @@ function mountDialogConsole() {
   function syncFromApp() {
     if (driving || pointerActive) return
 
+    const { resolved, changed } = syncDynamicStops()
+
     // Availability first: a model without an effort setting has no suffix, and
     // the fader has to stop offering one. The model trigger is found by its own
     // role — `button[aria-haspopup="menu"]` inside the composer — because the
     // suffix that normally leads us to it is exactly what is missing here.
-    const suffixPresent = document.querySelector('[class*="_triggerEffort"]') !== null
+    const host = card()
+    const suffixPresent = readComposerEffortLabel(host) !== '' || (host ?? document).querySelector('[class*="_triggerEffort"]') !== null
     if (!suffixPresent) {
-      const host = card()
-      const trigger = host === null ? null : host.querySelector('button[aria-haspopup="menu"]')
+      const trigger = host === null ? null : findComposerModelTrigger(host)
+      if (resolved.source === 'catalog' && resolved.available === false) {
+        absentStreak = EFFORT_ABSENT_TICKS
+        if (!unavailable) setUnavailable(true)
+        return
+      }
       if (trigger !== null) {
         absentStreak += 1
         if (absentStreak >= EFFORT_ABSENT_TICKS && !unavailable) setUnavailable(true)
@@ -823,18 +815,30 @@ function mountDialogConsole() {
       return
     }
     absentStreak = 0
-    if (unavailable) setUnavailable(false)
+    if (unavailable) {
+      setUnavailable(false)
+    }
 
-    if (Date.now() < driveSettledUntil) return
+    if (Date.now() < driveSettledUntil) {
+      if (changed) paint(false)
+      return
+    }
     const position = appEffortIndex()
-    if (position === null || position === index) return
-    index = position
-    paint()
+    if (position !== null && position !== index) {
+      index = position
+      paint()
+    } else if (changed) {
+      paint(false)
+    }
   }
 
+  const unsubCatalog = subscribeEffortCatalog(() => {
+    if (!cancelled) syncFromApp()
+  })
+
   /** 当前视觉滑块位置与阻尼弹簧物理状态（只在滑动/归位时跑 rAF，静止零开销）。 */
-  let visualFraction = LOAD_STOPS[0].load
-  let targetFraction = LOAD_STOPS[0].load
+  let visualFraction = stops[0].load
+  let targetFraction = stops[0].load
   let visualVelocity = 0
   let sliderRaf = 0
   let sliderLastAt = 0
@@ -856,7 +860,7 @@ function mountDialogConsole() {
       notchNodes[position].dataset.active = position === activeIndex ? '1' : '0'
       notchNodes[position].dataset.passed = position < activeIndex ? '1' : '0'
     }
-    const level = activeIndex >= 3 ? 'max' : activeIndex === 2 ? 'high' : activeIndex === 1 ? 'mid' : 'low'
+    const level = effortHeatLevel(stops, activeIndex)
     for (const node of [load, track]) node.setAttribute('data-550c-level', level)
   }
 
@@ -898,11 +902,13 @@ function mountDialogConsole() {
 
   /** Paint the fader and its readout for one detent. */
   function paint(animate) {
-    const stop = LOAD_STOPS[index]
+    const safeIdx = Math.max(0, Math.min(stops.length - 1, index))
+    index = safeIdx
+    const stop = stops[safeIdx]
     const label = stopLabel(stop)
     loadNow.textContent = label
-    track.setAttribute('aria-valuenow', String(index))
-    track.setAttribute('aria-valuetext', label)
+    track.setAttribute('aria-valuenow', String(safeIdx))
+    track.setAttribute('aria-valuetext', stop.name && stop.name !== label ? label + ' (' + stop.name + ')' : label)
     load.setAttribute('data-550c-load', String(Math.round(stop.load * 100)))
     targetFraction = stop.load
     if (animate === true && !document.hidden) {
@@ -910,7 +916,7 @@ function mountDialogConsole() {
     } else {
       visualFraction = stop.load
       visualVelocity = 0
-      renderVisualFraction(visualFraction, index)
+      renderVisualFraction(visualFraction, safeIdx)
     }
   }
 
@@ -957,152 +963,46 @@ function mountDialogConsole() {
     }
   }
 
-  /**
-   * Poll for a node until it appears, or give up.
-   *
-   * The harness's menus render a frame or two after the click that opens them,
-   * so every step of the drive has to wait rather than query immediately.
-   */
-  async function waitFor(find) {
-    for (let attempt = 0; attempt < 24; attempt += 1) {
-      const found = find()
-      if (found !== null) return found
-      await sleep(20)
-    }
-    return null
-  }
-
-  /**
-   * Drive the harness's own reasoning-effort control to one level.
-   *
-   * There is no service for this — model and effort selection are exposed only
-   * through the app's own menus — so the console drives them the way a user
-   * would. It is a TWO-STEP path, which is what an earlier version got wrong:
-   * the model menu holds a `推理等级` cell that opens a SUBMENU, and the real
-   * level options (`Off`/`Low`/`High`/`Max`) live in that submenu. Matching
-   * option text against the model menu found nothing, so every detent painted
-   * correctly while the harness's effort never changed at all.
-   *
-   * Two things make it reliable, and both were earned:
-   *
-   *   - it RESETS first, closing whatever a previous drive left open. Without
-   *     that, a drive that started while the menus were mid-transition clicked
-   *     into a stale tree and the level silently did not take.
-   *   - it VERIFIES against the harness's own effort label and retries once.
-   *     The check reads the app's state, not ours, so it cannot pass by the
-   *     console simply agreeing with itself.
-   *
-   * And one thing makes it INVISIBLE. The menus have to be opened for the option
-   * buttons to exist, but they must not be seen: every move of the fader used to
-   * flash the effort picker open and shut under the user's hand. A marker on
-   * `<html>` hides the menu for the duration of the drive while leaving it fully
-   * built and clickable, and is removed in the `finally` so a thrown error can
-   * never leave the app's own menu permanently invisible.
-   *
-   * Best-effort by design: if the shape has changed, the console still reads
-   * correctly, it simply cannot set the value.
-   *
-   * @returns a promise of whether the harness ended on the requested level.
-   */
   async function driveApp(stop) {
-    // The trigger is found STRUCTURALLY, from the effort suffix outwards: the
-    // suffix is the trigger button's own child, so its parent IS the control that
-    // opens the model menu. Naming the trigger by its class would need the build
-    // hash (see `markEffortCell`), and `closest('[class*="_trigger"]')` cannot be
-    // used here at all — the suffix itself carries `_triggerEffort`, so it matches
-    // its own selector and `closest` would return the span.
-    const suffix = document.querySelector('[class*="_triggerEffort"]')
-    const trigger = suffix === null ? null : suffix.closest('button')
-    if (trigger === null) return false
-    const wanted = EFFORT_NAMES[stop.id] ?? []
-
-    /** What the harness itself says the level is, hidden or not. */
-    const appLabel = () => (document.querySelector('[class*="_triggerEffort"]')?.textContent ?? '').trim()
-
-    driving = true
-    document.documentElement.setAttribute('data-550c-driving', '')
-    try {
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        // Start from a known state.
-        document.body.click()
-        await sleep(60)
-
-        // Step 1: open the model menu and find the effort cell by its label.
-        trigger.click()
-        const cell = await waitFor(() => {
-          for (const candidate of document.querySelectorAll('[class*="_cell"]')) {
-            const label = (candidate.querySelector('[class*="_cellLabel"]')?.textContent ?? '').trim()
-            if (/推理|等级|Effort|Reasoning/i.test(label)) return candidate
-          }
-          return null
-        })
-        if (cell === null) {
-          document.body.click()
-          return false
-        }
-
-        // Step 2: open its submenu and click the matching level. Exact match
-        // first, so `Off` cannot be satisfied by a longer label containing it.
-        cell.click()
-        const option = await waitFor(() => {
-          const options = Array.from(document.querySelectorAll('[class*="_option"], [role="menuitemradio"]'))
-          const texts = options.map((candidate) => (candidate.textContent ?? '').trim())
-          for (const name of wanted) {
-            const exact = texts.indexOf(name)
-            if (exact !== -1) return options[exact]
-          }
-          for (const name of wanted) {
-            const partial = texts.findIndex((text) => text.includes(name))
-            if (partial !== -1) return options[partial]
-          }
-          return null
-        })
-        if (option !== null) option.click()
-        await sleep(90)
-        // Close the menus: leaving them open would cover the composer.
-        document.body.click()
-
-        if (wanted.some((name) => appLabel() === name || appLabel().includes(name))) return true
-      }
-      return false
-    } finally {
-      // The marker must come off whatever happens, or the app's own menu would
-      // stay invisible for the rest of the session.
-      document.documentElement.removeAttribute('data-550c-driving')
-      driving = false
-      // The app's label takes a few frames to catch up with the click that set
-      // it. Reconciling inside that window would read the OLD level and drag the
-      // fader back to it, so the reconcile waits this out.
-      driveSettledUntil = Date.now() + 2500
-    }
+    return driveEffortMenu(stop, {
+      getHost: card,
+      getStops: () => stops,
+      sleep,
+      isCancelled: () => cancelled,
+      onStart: () => { driving = true },
+      onFinish: () => {
+        driving = false
+        driveSettledUntil = Date.now() + 2500
+      },
+    })
   }
 
   function select(next, apply, animate) {
     if (unavailable) return
-    const clamped = Math.max(0, Math.min(LOAD_STOPS.length - 1, next))
+    const clamped = Math.max(0, Math.min(stops.length - 1, next))
     const changed = clamped !== index
     index = clamped
     if (changed) kickDetent()
     paint(animate !== false)
-    if (apply === true) void applyLevel(LOAD_STOPS[index])
+    if (apply === true) void applyLevel(stops[index])
   }
 
-  // 磁吸卡槽阻尼算法：靠近任一档位（±9.5%）时施加三次平滑磁吸阻力（0.28× 降速贴合），
+  // 磁吸卡槽阻尼算法：按当前档位数自适应磁吸半径，靠近卡槽时施加三次平滑阻力，
   // 推过阻力阈值后丝滑滑出到下一卡槽；松手时弹簧阻尼精准落定。
   let pointerActive = false
   let wheelLockUntil = 0
 
   const rawFractionAt = (clientX) => {
     const rect = track.getBoundingClientRect()
-    if (rect.width === 0) return LOAD_STOPS[index].load
+    if (rect.width === 0) return stops[index].load
     return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
   }
 
   const nearestDetentIndex = (fraction) => {
     let best = 0
     let bestDistance = Infinity
-    for (let position = 0; position < LOAD_STOPS.length; position += 1) {
-      const distance = Math.abs(LOAD_STOPS[position].load - fraction)
+    for (let position = 0; position < stops.length; position += 1) {
+      const distance = Math.abs(stops[position].load - fraction)
       if (distance < bestDistance) {
         bestDistance = distance
         best = position
@@ -1113,9 +1013,9 @@ function mountDialogConsole() {
 
   const applyDetentDamping = (raw) => {
     const nearest = nearestDetentIndex(raw)
-    const center = LOAD_STOPS[nearest].load
+    const center = stops[nearest].load
     const dist = raw - center
-    const radius = 0.095
+    const radius = effortDetentRadius(stops)
     if (Math.abs(dist) >= radius) return { damped: raw, detent: nearest }
     const u = dist / radius
     return { damped: center + dist * (0.28 + 0.72 * u * u), detent: nearest }
@@ -1127,11 +1027,11 @@ function mountDialogConsole() {
     const changed = detent !== index
     index = detent
     if (changed) {
-      const stop = LOAD_STOPS[index]
+      const stop = stops[index]
       const label = stopLabel(stop)
       loadNow.textContent = label
       track.setAttribute('aria-valuenow', String(index))
-      track.setAttribute('aria-valuetext', label)
+      track.setAttribute('aria-valuetext', stop.name && stop.name !== label ? label + ' (' + stop.name + ')' : label)
       load.setAttribute('data-550c-load', String(Math.round(stop.load * 100)))
       kickDetent()
     }
@@ -1193,11 +1093,12 @@ function mountDialogConsole() {
     }
     if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault()
-      select(event.key === 'Home' ? 0 : LOAD_STOPS.length - 1, true, true)
+      select(event.key === 'Home' ? 0 : stops.length - 1, true, true)
     }
   })
 
   paint(false)
+  syncFromApp()
 
   /* ── the boot ──────────────────────────────────────────────────────── */
 
@@ -1233,6 +1134,7 @@ function mountDialogConsole() {
     window.__dsh550cLiveTps = null
     try { window.dispatchEvent(new CustomEvent('dsh550c:tps', { detail: null })) } catch { /* ignore */ }
     cancelled = true
+    unsubCatalog()
     if (sliderRaf !== 0) window.cancelAnimationFrame(sliderRaf)
     if (kickTimer !== null) window.clearTimeout(kickTimer)
     window.clearInterval(tpsTimer)
@@ -1246,9 +1148,7 @@ function mountDialogConsole() {
     load.remove()
     // The marker is on the app's own node, so it has to be taken back off —
     // leaving it would keep the effort group hidden after the skin is gone.
-    for (const group of document.querySelectorAll('[data-550c-effort]')) {
-      group.removeAttribute('data-550c-effort')
-    }
+    clearEffortCellMarks()
     void lastChars
   }
 

@@ -419,6 +419,7 @@ function mountUegExperience(options) {
   let consoleBusFill = null
   let consoleSessionId = null
 
+
   const shortSessionCode = () => {
     const raw = (window.location?.pathname ?? '') + (window.location?.search ?? '')
     let h = 0x550e
@@ -1398,42 +1399,76 @@ function mountUegExperience(options) {
       return v;
     }
 
-    // 评估单个行星发动机火炬弧带（沿 3D 大圆分布的炽亮蓝白引擎火炬阵列）
-    vec3 evalEngineBelt(vec3 p, vec3 ringN, vec3 ringU, vec3 ringV, float count, float beltOffset, float seedOff, float t, float power) {
+    // 规律精密的赤道转向发动机环带（位于赤道经线偏推进侧，严格等距不乱抖）
+    vec3 evalSteeringRing(vec3 p, vec3 ringN, vec3 ringU, vec3 ringV, float count, float beltOffset, float phaseShift, float scale, float t, float power) {
       float dBelt = dot(p, ringN) - beltOffset;
-      if (abs(dBelt) > 0.14) return vec3(0.0);
+      if (abs(dBelt) > 0.075) return vec3(0.0);
       float ang = atan(dot(p, ringV), dot(p, ringU));
-      float scaled = (ang / 6.2831853 + 0.5) * count;
+      float scaled = (ang / 6.2831853 + 0.5) * count + phaseShift;
       float idx = floor(scaled);
       float f = fract(scaled) - 0.5;
 
       vec3 acc = vec3(0.0);
-      // 检查邻近 3 个槽位防止跨格光晕截断
       for (int k = -1; k <= 1; k++) {
         float cid = mod(idx + float(k) + count, count);
-        float h1 = hash21(vec2(cid + seedOff, 1.73));
-        float h2 = hash21(vec2(cid + seedOff, 7.91));
-        float h3 = hash21(vec2(cid + seedOff, 13.47));
-        // 约 18% 间隙制造真实地理集群疏密感
-        if (h3 < 0.16) continue;
-        float jitterA = (h1 - 0.5) * 0.48;
-        float jitterB = (h2 - 0.5) * 0.082;
-        float dA = (f - float(k) - jitterA) * (6.2831853 / count);
-        float dB = dBelt - jitterB;
+        float dA = (f - float(k)) * (6.2831853 / count);
+        float dB = dBelt;
         float d2 = dA * dA + dB * dB;
-        float pulse = 0.78 + 0.22 * sin(t * (2.4 + h2 * 3.8) + h1 * 48.0);
-        float amp = (0.64 + 0.74 * h3) * pulse * (0.88 + 0.35 * power);
+        float pulse = 0.88 + 0.12 * sin(t * 2.6 + cid * 1.15 + phaseShift * 3.1);
+        float amp = scale * pulse * (0.78 + 0.48 * power);
 
-        // 炽白核心 + 宝蓝光晕 + 细微十字星芒 + 微向右延伸的短尾喷焰（颗粒独立锐利，杜绝连成灯管条）
-        float core = exp(-d2 * 3200.0);
-        float halo = exp(-d2 * 380.0);
-        float glint = (exp(-abs(dA) * 64.0) * exp(-abs(dB) * 220.0) + exp(-abs(dB) * 64.0) * exp(-abs(dA) * 220.0)) * 0.62;
-        float jetRight = smoothstep(-0.006, 0.012, dB) * exp(-max(0.0, dB) * 28.0) * exp(-dA * dA * 2200.0);
+        float core = exp(-d2 * 5200.0);
+        float halo = exp(-d2 * 560.0);
+        float glint = (exp(-abs(dA) * 90.0) * exp(-abs(dB) * 280.0) + exp(-abs(dB) * 90.0) * exp(-abs(dA) * 280.0)) * 0.40;
+        float jetRight = smoothstep(-0.004, 0.010, dB) * exp(-max(0.0, dB) * 32.0) * exp(-dA * dA * 3400.0);
 
-        acc += vec3(1.0, 0.99, 1.0) * (core * 1.65 + glint * 0.92) * amp;
-        acc += vec3(0.22, 0.56, 1.0) * (halo * 0.92 + jetRight * 0.78) * amp;
+        acc += vec3(1.0, 0.99, 1.0) * (core * 1.55 + glint * 0.68) * amp;
+        acc += vec3(0.22, 0.58, 1.0) * (halo * 0.78 + jetRight * 0.72) * amp;
       }
       return acc;
+    }
+
+    // 推进面（右后半球）万座行星推进发动机群：
+    // 严格遵守物理推进矢量 —— 前迎风半球（dot(p, ringN) <= 0.04）绝对零发动机！
+    // 仅在转向环后方的推进半球大陆上，按自然地形走廊分布细密璀璨的星簇级蓝白发动机阵列（彻底杜绝大波点网格）。
+    vec3 evalRearPropulsionEngines(vec3 p, vec3 ringN, float landMask, float t, float power) {
+      float rearDepth = dot(p, ringN);
+      // 硬隔离：前半球（地球朝左前进迎风面）绝对禁止出现任何发动机
+      if (rearDepth < 0.055 || landMask < 0.42) return vec3(0.0);
+
+      // 越接近推进半球与陆地核心，引擎群越密集炽亮；转向环后方自然平滑展开
+      float rearEnv = smoothstep(0.055, 0.24, rearDepth);
+      float continentCorridor = smoothstep(0.42, 0.60, landMask);
+      // 低频地理集群权重（如欧亚高原/沿海推进带），制造自然疏密簇群而非均匀波点
+      float clusterField = smoothstep(0.30, 0.66, fbm3(p * 4.8 + vec3(1.7, -2.3, 0.9)));
+
+      // 双尺度极细星簇引擎点（针尖级锐利，一眼是“成千上万座推进发动机”而非几十个大圆点）
+      vec3 g1 = p * 46.0 + vec3(3.7, 1.9, -2.4);
+      vec3 c1 = floor(g1);
+      vec3 f1 = fract(g1) - 0.5;
+      float r1 = hash31(c1);
+      vec3 j1 = vec3(hash31(c1 + 11.3), hash31(c1 + 27.9), hash31(c1 + 43.1)) - 0.5;
+      float d1 = length(f1 - j1 * 0.42);
+      float on1 = step(0.60, r1) * exp(-d1 * d1 * 48.0);
+      float halo1 = step(0.60, r1) * exp(-d1 * d1 * 11.0);
+
+      vec3 g2 = p * 84.0 + vec3(-4.1, 6.3, 2.8);
+      vec3 c2 = floor(g2);
+      vec3 f2 = fract(g2) - 0.5;
+      float r2 = hash31(c2);
+      vec3 j2 = vec3(hash31(c2 + 19.1), hash31(c2 + 31.7), hash31(c2 + 53.3)) - 0.5;
+      float d2 = length(f2 - j2 * 0.38);
+      float on2 = step(0.52, r2) * exp(-d2 * d2 * 54.0);
+
+      float pulse = 0.84 + 0.16 * sin(t * 2.8 + r1 * 38.0);
+      float mask = rearEnv * continentCorridor * (0.35 + 0.85 * clusterField) * (0.72 + 0.58 * power) * pulse;
+
+      // 向推进右缘拉出的细微电离尾焰流丝
+      float limbTrail = smoothstep(0.22, 0.85, rearDepth) * pow(1.0 - abs(fbm3(vec3(p.x * 6.5 - t * 0.9, p.y * 22.0, p.z * 9.0)) * 2.0 - 1.0), 3.0);
+
+      vec3 col = vec3(0.96, 0.99, 1.0) * (on1 * 1.45 + on2 * 0.95) * mask
+               + vec3(0.20, 0.58, 1.0) * (halo1 * 0.62 * mask + limbTrail * rearEnv * continentCorridor * 0.48 * (0.65 + 0.45 * power));
+      return col;
     }
 
     void main() {
@@ -1586,14 +1621,15 @@ function mountUegExperience(options) {
         litEarth = mix(litEarth, cloudCol, clamp(bowCap * 0.96 + cloudWisps * 0.62, 0.0, 0.96));
         litEarth += vec3(0.94, 0.95, 1.0) * frostGlitter * (1.42 + 0.55 * sunDiff);
 
-        // 4. 标志性右侧弧形行星发动机火炬带（独立璀璨的蓝白火炬群沿大圆弧散落，压低底带避免变成生硬荧光条）
+        // 4. 规律精密的赤道转向发动机双环（位于分界经线）+ 仅分布于右后推进半球陆地的万座推进发动机群（前半球严格零引擎）
         vec3 ringN = normalize(vec3(0.935, 0.0, -0.355));
         vec3 ringU = normalize(vec3(0.355, 0.0, 0.935));
         vec3 ringV = vec3(0.0, 1.0, 0.0);
-        vec3 torches = evalEngineBelt(p, ringN, ringU, ringV, 44.0, 0.0, 3.1, u_time, u_power)
-                     + evalEngineBelt(p, ringN, ringU, ringV, 58.0, 0.064, 19.7, u_time, u_power) * 0.58;
-        float beltBaseGlow = exp(-pow(dot(p, ringN) - 0.02, 2.0) * 140.0) * (0.06 + 0.04 * u_power);
-        litEarth += torches + vec3(0.16, 0.42, 1.0) * beltBaseGlow;
+        vec3 steering = evalSteeringRing(p, ringN, ringU, ringV, 52.0, 0.0, 0.0, 1.0, u_time, u_power)
+                      + evalSteeringRing(p, ringN, ringU, ringV, 52.0, 0.036, 0.5, 0.44, u_time, u_power);
+        vec3 rearThrusters = evalRearPropulsionEngines(p, ringN, landMask, u_time, u_power);
+        float beltBaseGlow = exp(-pow(dot(p, ringN) - 0.012, 2.0) * 190.0) * (0.05 + 0.04 * u_power);
+        litEarth += steering + rearThrusters + vec3(0.16, 0.46, 1.0) * beltBaseGlow;
 
         // 5. 右缘千座推进发动机细密光束与贴面电离剥离气流（球面右边缘至外拖尾的无缝过渡）
         float limbEngBand = smoothstep(0.56, 0.92, p.x);
@@ -1680,9 +1716,10 @@ function mountUegExperience(options) {
           vec3 ringN = normalize(vec3(0.935, 0.0, -0.355));
           vec3 ringU = normalize(vec3(0.355, 0.0, 0.935));
           vec3 ringV = vec3(0.0, 1.0, 0.0);
-          vec3 torches = evalEngineBelt(p, ringN, ringU, ringV, 44.0, 0.0, 3.1, u_time, u_power)
-                       + evalEngineBelt(p, ringN, ringU, ringV, 58.0, 0.064, 19.7, u_time, u_power) * 0.58;
-          litDay += torches * 0.92;
+          vec3 steering = evalSteeringRing(p, ringN, ringU, ringV, 52.0, 0.0, 0.0, 0.92, u_time, u_power)
+                        + evalSteeringRing(p, ringN, ringU, ringV, 52.0, 0.036, 0.5, 0.40, u_time, u_power);
+          vec3 rearThrusters = evalRearPropulsionEngines(p, ringN, landMask, u_time, u_power) * 0.96;
+          litDay += steering + rearThrusters;
 
           float limbEngBand = smoothstep(0.56, 0.92, p.x);
           float limbStreaks = pow(1.0 - abs(fbm3(vec3(p.x * 5.2 - u_time * 0.85, p.y * 28.0, p.z * 6.0)) * 2.0 - 1.0), 2.8);
@@ -2009,8 +2046,8 @@ function mountUegExperience(options) {
       cursor += 1
     }
 
-    // ═══ PASS 2A：实体纯粒子地球（22,600 颗斐波那契均布微粒） ═══
-    const EARTH_N = 22600
+    // ═══ PASS 2A：实体纯粒子地球（22,000 颗斐波那契均布微粒） ═══
+    const EARTH_N = 22000
     const GOLDEN = Math.PI * (3 - Math.sqrt(5))
     for (let i = 0; i < EARTH_N; i += 1) {
       const y0 = 1 - ((i + 0.5) / EARTH_N) * 2
@@ -2077,41 +2114,73 @@ function mountUegExperience(options) {
     }
     const bodyCount = cursor
 
-    // ═══ PASS 2B：加法发光粒子（弧形行星发动机火炬 + 16 股丝绸流线彗尾 + 左鼻冰霜喷尘） ═══
+    // ═══ PASS 2B：加法发光粒子（规律赤道转向环 + 右后推进半球细密引擎群 + 16 股丝绸彗尾 + 左鼻冰霜） ═══
     const rN = [0.935, 0, -0.355]
     const rU = [0.355, 0, 0.935]
-    const stations = []
-    for (let s = 0; s < 42; s += 1) {
-      const ang = ((s + (rand() - 0.5) * 0.45) / 42) * Math.PI * 2
-      const bOff = (rand() - 0.5) * 0.092
+    const steeringStations = []
+    // 主环 52 座等距规律转向发动机 + 后侧半相位副环（零前侧溢散）
+    for (let s = 0; s < 52; s += 1) {
+      const ang = (s / 52) * Math.PI * 2
       const ca = Math.cos(ang), sa = Math.sin(ang)
-      let x = rU[0] * ca + rN[0] * bOff
-      let y = sa
-      let z = rU[2] * ca + rN[2] * bOff
+      const x = rU[0] * ca, y = sa, z = rU[2] * ca
       const invL = 1 / Math.hypot(x, y, z)
-      stations.push([x * invL, y * invL, z * invL])
+      steeringStations.push([x * invL, y * invL, z * invL, 1.0])
+
+      const ang2 = ((s + 0.5) / 52) * Math.PI * 2
+      const ca2 = Math.cos(ang2), sa2 = Math.sin(ang2)
+      const x2 = rU[0] * ca2 + rN[0] * 0.036
+      const z2 = rU[2] * ca2 + rN[2] * 0.036
+      const invL2 = 1 / Math.hypot(x2, sa2, z2)
+      steeringStations.push([x2 * invL2, sa2 * invL2, z2 * invL2, 0.62])
     }
-    for (let i = 0; i < 1600; i += 1) {
-      const st = stations[i % stations.length]
-      const isSpark = i >= 820
-      const spread = isSpark ? 0.020 : 0.015
-      let x = st[0] + (rand() - 0.5) * spread
-      let y = st[1] + (rand() - 0.5) * spread
-      let z = st[2] + (rand() - 0.5) * spread
+
+    // 右后推进半球细密繁星引擎群（严格限制 dot(p, rN) > 0.08 且落在陆地上，前半球绝对零引擎）
+    const landStations = []
+    let tries = 0
+    while (landStations.length < 280 && tries < 6000) {
+      tries += 1
+      const u = rand() * 2 - 1
+      const th = rand() * Math.PI * 2
+      const rad = Math.sqrt(Math.max(0, 1 - u * u))
+      const x = rad * Math.cos(th)
+      const y = u
+      const z = rad * Math.sin(th)
+      const rearDepth = x * rN[0] + z * rN[2]
+      if (rearDepth < 0.08) continue
+      const cw = fbm3(x * 3.1 + 1.8, y * 3.1 - 0.7, z * 3.1 + 1.2)
+      const elev = fbm3(x * 2.25 + cw * 0.85, y * 2.25 - cw * 0.55, z * 2.25 + 0.35)
+      const nb = smoothstep(0.32, 0.78, y) * smoothstep(-0.35, 0.35, x + 0.15) * 0.14
+      const sb = smoothstep(-0.36, -0.76, y) * smoothstep(0.45, -0.25, Math.abs(x - 0.04)) * 0.16
+      const land = smoothstep(0.495, 0.55, elev + nb + sb)
+      if (land < 0.48) continue
+      const cluster = fbm3(x * 4.8 + 1.7, y * 4.8 - 2.3, z * 4.8 + 0.9)
+      if (cluster < 0.34) continue
+      landStations.push([x, y, z, 0.62 + 0.32 * Math.min(1, rearDepth * 1.4)])
+    }
+
+    const allEngines = steeringStations.concat(landStations)
+    for (let i = 0; i < 2400; i += 1) {
+      const st = allEngines[i % allEngines.length]
+      const isSpark = i >= 1320
+      const spread = isSpark ? 0.014 : 0.008
+      const x = st[0] + (rand() - 0.5) * spread
+      const y = st[1] + (rand() - 0.5) * spread
+      const z = st[2] + (rand() - 0.5) * spread
       const invL = 1 / Math.hypot(x, y, z)
-      const rad = 1.032 + rand() * 0.014
+      const rad = 1.028 + rand() * 0.012
+      const wt = st[3]
       pushPt(
         x * invL * rad, y * invL * rad, z * invL * rad,
         isSpark ? (0.01 + rand() * 0.99) : 0.0,
         2, rand(),
-        isSpark ? (0.90 + rand() * 0.78) : (1.15 + rand() * 1.15),
-        0.0, 0.34, 0.72, 1.0,
+        (isSpark ? (1.05 + rand() * 0.78) : (1.42 + rand() * 1.15)) * wt,
+        0.0, 0.42, 0.80, 1.0,
       )
     }
 
-    // 16 股编织 3D 丝绸流线粒子彗尾（7,200 颗）
+    // 16 股编织 3D 丝绸流线粒子彗尾（7,000 颗）
     const RIBBONS = 16
-    for (let i = 0; i < 7200; i += 1) {
+    for (let i = 0; i < 7000; i += 1) {
       const rib = i % RIBBONS
       const ribNorm = rib / RIBBONS
       const bandT = (rib / (RIBBONS - 1)) * 2 - 1
@@ -2159,18 +2228,25 @@ function mountUegExperience(options) {
   let opsRateEl = null
   let opsUpStateEl = null
   let opsUpValEl = null
-  let opsSparkBars = []
-  let opsChannelEl = null
+  let opsUpDotEl = null
+  let opsScopeCanvas = null
+  let opsChannelLeftEl = null
+  let opsChannelRightEl = null
   let opsCpuNum = null
-  let opsCpuFill = null
+  let opsCpuSub = null
+  let opsCpuCells = []
   let opsMemNum = null
-  let opsMemFill = null
+  let opsMemSub = null
+  let opsMemCells = []
+  let opsCoreGrid = null
+  let opsCoreEls = []
   let opsMetaEl = null
   let opsBtnBackdrop = null
   let opsBtnBackdropVal = null
   let opsBtnMode = null
   let opsBtnModeVal = null
   let opsFeedList = null
+  let opsScopeSmooth = new Array(OPS_SPARK_SLOTS).fill(14)
 
   const opsState = {
     linked: false,
@@ -2188,7 +2264,7 @@ function mountUegExperience(options) {
   const pushOpsLog = (msg, bright) => {
     const line = { ts: uegFormatClock(), msg: String(msg), bright: Boolean(bright) }
     opsFeedEntries.unshift(line)
-    if (opsFeedEntries.length > 3) opsFeedEntries.length = 3
+    if (opsFeedEntries.length > 2) opsFeedEntries.length = 2
     if (opsFeedList === null) return
     opsFeedList.textContent = ''
     for (let i = 0; i < opsFeedEntries.length; i += 1) {
@@ -2236,18 +2312,203 @@ function mountUegExperience(options) {
   }
 
   const syncOpsChannel = () => {
-    if (opsChannelEl === null) return
     const ws = readActiveWorkspaceName()
     const ch = shortSessionCode()
     const turns = document.querySelectorAll('[data-phase="active"] [class*="_bubble"]').length
-    opsChannelEl.textContent = 'CH ' + ch + ' · WS ' + ws + (turns > 0 ? ' · T' + turns : '')
+    if (opsChannelLeftEl !== null) opsChannelLeftEl.textContent = 'CH // ' + ch
+    if (opsChannelRightEl !== null) opsChannelRightEl.textContent = 'WS // ' + ws + (turns > 0 ? ' · T' + turns : '')
+  }
+
+  /** 将 0..100 百分比映射到 12 格终末地重工机械分段块阵（硬朗实体切角格，零柔弱进度条）。 */
+  const setOpsBlockMeter = (cells, pct) => {
+    if (!Array.isArray(cells) || cells.length === 0) return
+    const clamped = Math.max(0, Math.min(100, Number(pct) || 0))
+    const exact = (clamped / 100) * cells.length
+    const litCount = clamped > 0 ? Math.max(1, Math.round(exact)) : 0
+    const isHot = clamped >= 75
+    for (let i = 0; i < cells.length; i += 1) {
+      const lit = i < litCount
+      cells[i].setAttribute('data-lit', lit ? 'on' : 'off')
+      cells[i].setAttribute('data-head', lit && i === litCount - 1 ? 'on' : 'off')
+      cells[i].setAttribute('data-hot', lit && isHot && i >= Math.floor(cells.length * 0.72) ? 'on' : 'off')
+    }
+  }
+
+  const syncOpsCoreMatrix = () => {
+    if (opsCoreGrid === null) return
+    const cores = Array.isArray(opsState.cores) && opsState.cores.length > 0 ? opsState.cores : null
+    const count = Math.max(8, Math.min(24, cores ? cores.length : (opsState.threads > 0 ? Math.min(24, opsState.threads) : 12)))
+    if (opsCoreEls.length !== count) {
+      opsCoreGrid.textContent = ''
+      opsCoreEls = []
+      for (let i = 0; i < count; i += 1) {
+        const slot = document.createElement('span')
+        slot.className = 'c-ueg-ops-core-slot'
+        const blade = document.createElement('i')
+        blade.className = 'c-ueg-ops-core-blade'
+        slot.appendChild(blade)
+        opsCoreGrid.appendChild(slot)
+        opsCoreEls.push(blade)
+      }
+    }
+    for (let i = 0; i < opsCoreEls.length; i += 1) {
+      const raw = cores ? Number(cores[i] || 0) : Math.max(5, opsState.cpu * (0.65 + ((i * 37) % 10) * 0.07))
+      const pct = Math.max(12, Math.min(100, raw))
+      opsCoreEls[i].style.height = pct.toFixed(0) + '%'
+      opsCoreEls[i].setAttribute('data-hot', raw >= 70 ? 'on' : 'off')
+      opsCoreEls[i].setAttribute('data-warm', raw >= 35 && raw < 70 ? 'on' : 'off')
+    }
+  }
+
+  const readUegRgbVar = (name, fallback) => {
+    try {
+      const raw = window.getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+      if (raw && /^\d+\s*,\s*\d+\s*,\s*\d+$/.test(raw)) return raw
+    } catch { /* ignore */ }
+    return fallback
+  }
+
+  /** 终末地重工业战术信号分析仪（硬朗工程标尺网格 + 分段重工脉冲列 + 折线峰值包络 + 方形准星写头）。 */
+  const drawOpsScope = (ms) => {
+    if (opsScopeCanvas === null || typeof opsScopeCanvas.getContext !== 'function') return
+    const ctx2 = opsScopeCanvas.getContext('2d')
+    if (ctx2 === null) return
+    const rect = typeof opsScopeCanvas.getBoundingClientRect === 'function' ? opsScopeCanvas.getBoundingClientRect() : null
+    const cssW = rect && rect.width > 24 ? rect.width : 210
+    const cssH = rect && rect.height > 16 ? rect.height : 56
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const pw = Math.max(2, Math.round(cssW * dpr))
+    const ph = Math.max(2, Math.round(cssH * dpr))
+    if (opsScopeCanvas.width !== pw || opsScopeCanvas.height !== ph) {
+      opsScopeCanvas.width = pw
+      opsScopeCanvas.height = ph
+    }
+
+    ctx2.save()
+    ctx2.scale(dpr, dpr)
+    ctx2.clearRect(0, 0, cssW, cssH)
+
+    const isLight = document.documentElement.getAttribute('data-550c-tone') === 'light'
+    const accentRgb = readUegRgbVar('--u-accent-rgb', isLight ? '26, 86, 158' : '220, 226, 234')
+    const inkRgb = readUegRgbVar('--u-ink-rgb', isLight ? '20, 32, 50' : '236, 240, 246')
+    const active = opsState.working || (opsState.tps !== null && opsState.tps >= 0.05)
+    const t = (ms || 0) * 0.001
+    const motion = !reducedMotion()
+
+    for (let i = 0; i < OPS_SPARK_SLOTS; i += 1) {
+      const target = opsHistory[i] ?? 14
+      opsScopeSmooth[i] += (target - opsScopeSmooth[i]) * (motion ? 0.18 : 1)
+    }
+
+    const padL = 18
+    const padR = 7
+    const padT = 6
+    const baseY = cssH - 6.5
+    const spanW = Math.max(24, cssW - padL - padR)
+    const spanH = Math.max(16, baseY - padT)
+
+    // 1) 重工业工程坐标系：左端刻度标尺（100 / 50 / 00）+ 十字定位点 `+` + 硬朗底轨标尺
+    ctx2.font = '7px monospace'
+    ctx2.textBaseline = 'middle'
+    ctx2.fillStyle = 'rgba(' + inkRgb + ', ' + (isLight ? '0.42' : '0.34') + ')'
+    ctx2.fillText('100', 1, padT + 2)
+    ctx2.fillText('50', 4, padT + spanH * 0.50)
+    ctx2.fillText('00', 4, baseY)
+
+    // 十字校准网格 `+`
+    ctx2.strokeStyle = 'rgba(' + inkRgb + ', ' + (isLight ? '0.16' : '0.14') + ')'
+    ctx2.lineWidth = 1
+    for (let gx = 0; gx <= 4; gx += 1) {
+      const x = Math.round(padL + (gx / 4) * spanW) + 0.5
+      for (let gy = 0; gy <= 2; gy += 1) {
+        const y = Math.round(padT + (gy / 2) * spanH) + 0.5
+        ctx2.beginPath()
+        ctx2.moveTo(x - 2, y)
+        ctx2.lineTo(x + 2, y)
+        ctx2.moveTo(x, y - 2)
+        ctx2.lineTo(x, y + 2)
+        ctx2.stroke()
+      }
+    }
+
+    // 底部机械基准轨（实线 + 等分短刻齿）
+    ctx2.strokeStyle = 'rgba(' + inkRgb + ', ' + (isLight ? '0.26' : '0.22') + ')'
+    ctx2.beginPath()
+    ctx2.moveTo(padL, baseY + 0.5)
+    ctx2.lineTo(padL + spanW, baseY + 0.5)
+    ctx2.stroke()
+
+    // 2) 28 列硬朗重工脉冲柱 + 折线包络（终末地硬边工程仪器质感，拒绝软飘模糊弧线）
+    const BARS = 28
+    const stepW = spanW / BARS
+    const barW = Math.max(1.8, stepW * 0.52)
+    const scanIdx = motion ? ((t * 9.5) % (BARS + 8)) : BARS * 0.72
+    const rttFactor = opsState.rtt !== null ? Math.min(1, opsState.rtt / 36) : 0.14
+    const pts = []
+
+    for (let i = 0; i < BARS; i += 1) {
+      const u = i / (BARS - 1)
+      const histNorm = (opsScopeSmooth[i] ?? 14) / 100
+      let amp
+      if (active) {
+        const wave = motion ? Math.sin(u * 17.0 - t * 7.0) * 0.08 + Math.cos(u * 31.0 - t * 12.0) * 0.04 : 0
+        const tpsBoost = opsState.tps !== null ? Math.min(1, opsState.tps / 170) : 0.58
+        amp = Math.max(0.14, Math.min(0.95, histNorm * 0.70 + tpsBoost * 0.30 + wave))
+      } else {
+        const dScan = i - scanIdx
+        const sweep = Math.exp(-dScan * dScan * 0.22) * (0.26 + rttFactor * 0.16)
+        const base = 0.14 + Math.min(0.24, histNorm * 0.28)
+        const stepOsc = motion ? Math.sin(i * 0.65 - t * 2.1) * 0.045 : Math.sin(i * 0.65) * 0.04
+        amp = Math.max(0.08, Math.min(0.74, base + stepOsc + sweep))
+      }
+
+      const cx = padL + (i + 0.5) * stepW
+      const bh = Math.max(2, amp * spanH)
+      const topY = baseY - bh
+      pts.push({ x: cx, y: topY, amp })
+
+      // 柱体分节刻块（冷钢实色底 + 顶端高亮钛白帽沿）
+      const alpha = (active ? 0.28 : 0.18) + amp * (active ? 0.36 : 0.24)
+      ctx2.fillStyle = 'rgba(' + accentRgb + ', ' + alpha.toFixed(3) + ')'
+      ctx2.fillRect(cx - barW * 0.5, topY + 2, barW, Math.max(1, bh - 2))
+
+      // 顶部硬边金属帽沿
+      ctx2.fillStyle = 'rgba(' + accentRgb + ', ' + Math.min(0.96, alpha + 0.38).toFixed(3) + ')'
+      ctx2.fillRect(cx - barW * 0.5, topY, barW, 1.5)
+    }
+
+    // 3) 硬朗折线信号包络（直棱折线，不模糊柔化，突显重工业仪表的精准冷峻）
+    ctx2.beginPath()
+    for (let i = 0; i < pts.length; i += 1) {
+      if (i === 0) ctx2.moveTo(pts[i].x, pts[i].y)
+      else ctx2.lineTo(pts[i].x, pts[i].y)
+    }
+    ctx2.strokeStyle = 'rgba(' + accentRgb + ', ' + (active ? '0.96' : '0.82') + ')'
+    ctx2.lineWidth = active ? 1.35 : 1.1
+    ctx2.stroke()
+
+    // 4) 右端硬边方形工业准星写头（取代圆形模糊光点）
+    const head = pts[pts.length - 1]
+    ctx2.strokeStyle = 'rgba(' + accentRgb + ', ' + (isLight ? '0.32' : '0.36') + ')'
+    ctx2.lineWidth = 1
+    ctx2.beginPath()
+    ctx2.moveTo(Math.round(head.x) + 0.5, padT)
+    ctx2.lineTo(Math.round(head.x) + 0.5, baseY)
+    ctx2.stroke()
+
+    ctx2.fillStyle = isLight ? 'rgba(' + accentRgb + ', 1)' : '#ffffff'
+    ctx2.fillRect(head.x - 2.2, head.y - 2.2, 4.4, 4.4)
+    ctx2.strokeStyle = 'rgba(' + accentRgb + ', 0.72)'
+    ctx2.strokeRect(head.x - 4.2, head.y - 4.2, 8.4, 8.4)
+
+    ctx2.restore()
   }
 
   const syncOpsReadouts = () => {
     if (opsRoot === null) return
     if (opsClockEl !== null) opsClockEl.textContent = uegFormatClock()
     if (opsLinkPill !== null) {
-      opsLinkPill.textContent = opsState.linked && opsState.rtt !== null ? opsState.rtt + 'ms' : 'LOCAL'
+      opsLinkPill.textContent = opsState.linked && opsState.rtt !== null ? opsState.rtt + 'MS' : 'LOCAL'
       opsLinkPill.setAttribute('data-live', opsState.linked ? 'on' : 'off')
     }
     const active = opsState.working || (opsState.tps !== null && opsState.tps >= 0.05)
@@ -2255,38 +2516,47 @@ function mountUegExperience(options) {
       opsEngStateEl.textContent = active ? 'WANDERING EARTH // BOOST' : 'WANDERING EARTH'
       opsEngStateEl.setAttribute('data-hot', active ? 'on' : 'off')
     }
-    const thrust = 150.0 + (opsState.cpu * 0.12) + (active ? 18.6 : 0)
+    const thrust = 150.0 + (opsState.cpu * 0.14) + (active ? 18.6 : 0)
     if (opsThrustEl !== null) opsThrustEl.textContent = thrust.toFixed(1) + ' TN'
     if (opsRateEl !== null) {
+      const baseTag = opsEarthMode === 'particle' ? '32K PTS' : '10K ENG'
       opsRateEl.textContent = opsState.tps !== null && opsState.tps >= 0.05
         ? opsState.tps.toFixed(opsState.tps >= 100 ? 0 : 1) + ' T/S'
-        : active ? 'OVERDRIVE' : (opsEarthMode === 'particle' ? '32K PTS' : '10K ENG')
+        : active ? 'OVERDRIVE' : baseTag
     }
     if (opsUpStateEl !== null) {
       opsUpStateEl.textContent = opsState.tps !== null && opsState.tps >= 0.05 ? 'STREAMING' : active ? 'ENGAGED' : 'STANDBY'
       opsUpStateEl.setAttribute('data-hot', active ? 'on' : 'off')
+    }
+    if (opsUpDotEl !== null) {
+      opsUpDotEl.setAttribute('data-hot', active ? 'on' : 'off')
     }
     if (opsUpValEl !== null) {
       opsUpValEl.textContent = opsState.tps !== null && opsState.tps >= 0.05
         ? opsState.tps.toFixed(opsState.tps >= 100 ? 0 : 1) + ' T/S'
         : opsState.linked && opsState.rtt !== null ? opsState.rtt + ' ms' : '-- T/S'
     }
-    if (opsCpuNum !== null) opsCpuNum.textContent = Math.round(opsState.cpu) + '%'
-    if (opsCpuFill !== null) opsCpuFill.style.width = Math.max(0, Math.min(100, opsState.cpu)).toFixed(1) + '%'
+    const cpuPct = Math.max(0, Math.min(100, opsState.cpu))
+    if (opsCpuNum !== null) opsCpuNum.textContent = String(Math.round(cpuPct)).padStart(2, '0') + '%'
+    if (opsCpuSub !== null) opsCpuSub.textContent = opsState.threads > 0 ? opsState.threads + 'T' : 'LOAD'
+    setOpsBlockMeter(opsCpuCells, cpuPct)
+
     const memPct = opsState.memTotal > 0 ? Math.max(0, Math.min(100, (opsState.memUsed / opsState.memTotal) * 100)) : 0
     if (opsMemNum !== null) opsMemNum.textContent = opsState.memUsed.toFixed(1) + 'G'
-    if (opsMemFill !== null) opsMemFill.style.width = memPct.toFixed(1) + '%'
+    if (opsMemSub !== null) {
+      opsMemSub.textContent = opsState.memTotal > 0
+        ? Math.round(memPct) + '%/' + Math.round(opsState.memTotal) + 'G'
+        : 'ALLOC'
+    }
+    setOpsBlockMeter(opsMemCells, memPct)
+
     if (opsMetaEl !== null) {
       const thr = opsState.threads > 0 ? opsState.threads + 'T' : '--T'
-      opsMetaEl.textContent = 'THR ' + thr + ' · HEAP ' + Math.round(opsState.heap) + 'M'
+      opsMetaEl.textContent = thr + ' · HEAP ' + Math.round(opsState.heap) + 'M'
     }
-    for (let i = 0; i < opsSparkBars.length; i += 1) {
-      const val = opsHistory[i] ?? 10
-      const pct = Math.max(12, Math.min(100, val))
-      opsSparkBars[i].style.height = pct.toFixed(0) + '%'
-      opsSparkBars[i].setAttribute('data-hot', val > 68 ? 'on' : 'off')
-    }
+    syncOpsCoreMatrix()
     syncOpsChannel()
+    drawOpsScope(typeof performance !== 'undefined' ? performance.now() : Date.now())
   }
 
   const syncOpsTps = (detail) => {
@@ -2472,7 +2742,7 @@ function mountUegExperience(options) {
     if (!resizeOpsCanvas() || opsGl === null || opsGlProg === null) return
     const gl = opsGl
     const overdrive = opsState.working || (opsState.tps !== null && opsState.tps >= 0.05)
-    const targetPower = Math.max(0.28, Math.min(1, 0.28 + (opsState.cpu || 22) / 130 + (overdrive ? 0.45 : 0)))
+    const targetPower = Math.max(0.28, Math.min(1, 0.34 + (opsState.cpu || 18) / 180 + (overdrive ? 0.38 : 0)))
     opsSmoothPower += (targetPower - opsSmoothPower) * 0.08
 
     // 写实模式 (0) ↔ 粒子模式 (1) 平滑星尘变形插值
@@ -2568,6 +2838,7 @@ function mountUegExperience(options) {
     if (opsLastDraw > 0 && now - opsLastDraw < 42) return
     opsLastDraw = now
     drawOpsRadar(now)
+    drawOpsScope(now)
   }
 
   const restoreOpsScroll = () => {
@@ -2702,110 +2973,163 @@ function mountUegExperience(options) {
     radar.appendChild(rBot)
     root.appendChild(radar)
 
-    // 3) 右侧任务遥测与实时波形
+    // 3) 右侧任务遥测：终末地冷钢重工信号分析仪 + 双切角机械分段荷载模块 + 逐核工业矩阵
     const tele = document.createElement('div')
     tele.className = 'c-ueg-ops-tele'
 
-    // 3A. 神经算力链路 + 28 格实时波形仪
+    // 3A. 01 // NEURAL UPLINK（反白编号章 + 切角状态锁 + 工程标尺脉冲分析仪）
     const modUp = document.createElement('div')
-    modUp.className = 'c-ueg-ops-mod'
+    modUp.className = 'c-ueg-ops-mod c-ueg-ops-mod-up'
     const modUpHead = document.createElement('div')
     modUpHead.className = 'c-ueg-ops-modhead'
+    const upHeadGrp = document.createElement('div')
+    upHeadGrp.className = 'c-ueg-ops-headgrp'
+    const upIdx = document.createElement('span')
+    upIdx.className = 'c-ueg-ops-idx'
+    upIdx.textContent = '01'
     const modUpLbl = document.createElement('span')
-    modUpLbl.textContent = 'NEURAL UPLINK'
-    const upVal = document.createElement('b')
-    upVal.className = 'c-ueg-ops-modnum'
-    upVal.textContent = '-- T/S'
-    modUpHead.appendChild(modUpLbl)
-    modUpHead.appendChild(upVal)
-
-    const upStateRow = document.createElement('div')
-    upStateRow.className = 'c-ueg-ops-uprow'
+    modUpLbl.textContent = 'UPLINK'
     const upDot = document.createElement('i')
     upDot.className = 'c-ueg-ops-dot'
     const upState = document.createElement('strong')
     upState.className = 'c-ueg-ops-upstate'
     upState.textContent = 'STANDBY'
-    const chan = document.createElement('span')
-    chan.className = 'c-ueg-ops-chan'
-    upStateRow.appendChild(upDot)
-    upStateRow.appendChild(upState)
-    upStateRow.appendChild(chan)
+    upHeadGrp.appendChild(upIdx)
+    upHeadGrp.appendChild(modUpLbl)
+    upHeadGrp.appendChild(upDot)
+    upHeadGrp.appendChild(upState)
+    const upVal = document.createElement('b')
+    upVal.className = 'c-ueg-ops-modnum'
+    upVal.textContent = '-- T/S'
+    modUpHead.appendChild(upHeadGrp)
+    modUpHead.appendChild(upVal)
 
-    const spark = document.createElement('div')
-    spark.className = 'c-ueg-ops-spark'
-    opsSparkBars = []
-    for (let i = 0; i < OPS_SPARK_SLOTS; i += 1) {
-      const bar = document.createElement('i')
-      bar.style.height = '14%'
-      spark.appendChild(bar)
-      opsSparkBars.push(bar)
-    }
+    const scopeWrap = document.createElement('div')
+    scopeWrap.className = 'c-ueg-ops-scope-wrap'
+    const scopeCanvas = document.createElement('canvas')
+    scopeCanvas.className = 'c-ueg-ops-scope'
+    scopeCanvas.setAttribute('aria-hidden', 'true')
+    scopeWrap.appendChild(scopeCanvas)
+
+    const chFoot = document.createElement('div')
+    chFoot.className = 'c-ueg-ops-chfoot'
+    const chanL = document.createElement('span')
+    chanL.className = 'c-ueg-ops-chan-l'
+    const chanR = document.createElement('span')
+    chanR.className = 'c-ueg-ops-chan-r'
+    chFoot.appendChild(chanL)
+    chFoot.appendChild(chanR)
+
     modUp.appendChild(modUpHead)
-    modUp.appendChild(upStateRow)
-    modUp.appendChild(spark)
+    modUp.appendChild(scopeWrap)
+    modUp.appendChild(chFoot)
     tele.appendChild(modUp)
 
-    // 3B. 统筹节点算力资源（紧凑无框双条）
+    // 3B. 02 // NODE COMPUTE（双切角重工哑光板 + 12 格机械分段能量块阵 + 逐核工业矩阵）
     const modNode = document.createElement('div')
-    modNode.className = 'c-ueg-ops-mod'
+    modNode.className = 'c-ueg-ops-mod c-ueg-ops-mod-node'
     const modNodeHead = document.createElement('div')
     modNodeHead.className = 'c-ueg-ops-modhead'
+    const nodeHeadGrp = document.createElement('div')
+    nodeHeadGrp.className = 'c-ueg-ops-headgrp'
+    const nodeIdx = document.createElement('span')
+    nodeIdx.className = 'c-ueg-ops-idx'
+    nodeIdx.textContent = '02'
     const modNodeLbl = document.createElement('span')
     modNodeLbl.textContent = 'NODE COMPUTE'
+    nodeHeadGrp.appendChild(nodeIdx)
+    nodeHeadGrp.appendChild(modNodeLbl)
     const modMeta = document.createElement('em')
     modMeta.className = 'c-ueg-ops-meta'
-    modMeta.textContent = 'THR --T · HEAP 0M'
-    modNodeHead.appendChild(modNodeLbl)
+    modMeta.textContent = '--T · HEAP 0M'
+    modNodeHead.appendChild(nodeHeadGrp)
     modNodeHead.appendChild(modMeta)
 
-    const makeBarRow = (k) => {
-      const row = document.createElement('div')
-      row.className = 'c-ueg-ops-barrow'
-      const lbl = document.createElement('span')
-      lbl.className = 'c-ueg-ops-barkey'
-      lbl.textContent = k
-      const track = document.createElement('span')
-      track.className = 'c-ueg-ops-track'
-      const fill = document.createElement('i')
-      fill.className = 'c-ueg-ops-fill'
-      track.appendChild(fill)
-      const num = document.createElement('b')
-      num.className = 'c-ueg-ops-barnum'
-      num.textContent = '0'
-      row.appendChild(lbl)
-      row.appendChild(track)
-      row.appendChild(num)
-      modNode.appendChild(row)
-      return { fill, num }
+    const makeIndSlab = (keyCode, initVal, initSub) => {
+      const slab = document.createElement('div')
+      slab.className = 'c-ueg-ops-slab'
+      const top = document.createElement('div')
+      top.className = 'c-ueg-ops-slab-top'
+      const k = document.createElement('span')
+      k.className = 'c-ueg-ops-slab-key'
+      k.textContent = keyCode
+      const sub = document.createElement('em')
+      sub.className = 'c-ueg-ops-slab-sub'
+      sub.textContent = initSub
+      top.appendChild(k)
+      top.appendChild(sub)
+
+      const val = document.createElement('b')
+      val.className = 'c-ueg-ops-slab-val'
+      val.textContent = initVal
+
+      const bar = document.createElement('div')
+      bar.className = 'c-ueg-ops-blocks'
+      const cells = []
+      for (let i = 0; i < 12; i += 1) {
+        const cell = document.createElement('i')
+        cell.className = 'c-ueg-ops-block'
+        cell.setAttribute('data-lit', 'off')
+        bar.appendChild(cell)
+        cells.push(cell)
+      }
+      slab.appendChild(top)
+      slab.appendChild(val)
+      slab.appendChild(bar)
+      return { el: slab, val, sub, cells }
     }
+
+    const slabs = document.createElement('div')
+    slabs.className = 'c-ueg-ops-slabs'
+    const cpuSlab = makeIndSlab('CPU', '00%', 'LOAD')
+    const memSlab = makeIndSlab('MEM', '0.0G', 'ALLOC')
+    slabs.appendChild(cpuSlab.el)
+    slabs.appendChild(memSlab.el)
+
+    const coresRow = document.createElement('div')
+    coresRow.className = 'c-ueg-ops-cores'
+    const coresLbl = document.createElement('span')
+    coresLbl.className = 'c-ueg-ops-cores-lbl'
+    coresLbl.textContent = 'CORES'
+    const coresGrid = document.createElement('div')
+    coresGrid.className = 'c-ueg-ops-cores-grid'
+    coresRow.appendChild(coresLbl)
+    coresRow.appendChild(coresGrid)
+
     modNode.appendChild(modNodeHead)
-    const cpuBar = makeBarRow('CPU')
-    const memBar = makeBarRow('MEM')
+    modNode.appendChild(slabs)
+    modNode.appendChild(coresRow)
     tele.appendChild(modNode)
     root.appendChild(tele)
 
-    // 4) 实时战术现场控制条（真实可执行：背景切换 / 重放身份核验 / 战术专注）
+    // 4) 终末地重工切角机械切换面板（带 01/02/03 工程索引编号）
     const ctrl = document.createElement('div')
     ctrl.className = 'c-ueg-ops-ctrl'
-    const makeCtrlBtn = (k, initVal, onClick) => {
+    const makeCtrlBtn = (idxCode, k, initVal, onClick) => {
       const b = document.createElement('button')
       b.type = 'button'
       b.className = 'c-ueg-ops-cbtn'
+      const headLine = document.createElement('div')
+      headLine.className = 'c-ueg-ops-chead'
+      const bi = document.createElement('em')
+      bi.className = 'c-ueg-ops-cidx'
+      bi.textContent = idxCode
       const bk = document.createElement('span')
       bk.className = 'c-ueg-ops-ckey'
       bk.textContent = k
+      headLine.appendChild(bi)
+      headLine.appendChild(bk)
       const bv = document.createElement('b')
       bv.className = 'c-ueg-ops-cval'
       bv.textContent = initVal
-      b.appendChild(bk)
+      b.appendChild(headLine)
       b.appendChild(bv)
       if (typeof b.addEventListener === 'function') b.addEventListener('click', onClick)
       ctrl.appendChild(b)
       return { btn: b, val: bv }
     }
 
-    const bgCtrl = makeCtrlBtn('引擎背景', OPS_BACKDROP_LABELS[options.backdrop] || '动态地球', () => {
+    const bgCtrl = makeCtrlBtn('01', '引擎背景', OPS_BACKDROP_LABELS[options.backdrop] || '动态地球', () => {
       const idx = OPS_BACKDROP_ORDER.indexOf(options.backdrop)
       const next = OPS_BACKDROP_ORDER[(idx + 1) % OPS_BACKDROP_ORDER.length]
       options.backdrop = next
@@ -2820,7 +3144,7 @@ function mountUegExperience(options) {
       pushOpsLog('BACKDROP → ' + (OPS_BACKDROP_LABELS[next] || next).toUpperCase(), true)
     })
 
-    makeCtrlBtn('身份核验', 'REPLAY', () => {
+    makeCtrlBtn('02', '身份核验', 'REPLAY', () => {
       if (wbCollapsed === true && wbSidebar !== null) {
         const tgl = wbSidebar.querySelector('[class*="_toggle"]')
         if (tgl && typeof tgl.click === 'function') tgl.click()
@@ -2830,7 +3154,7 @@ function mountUegExperience(options) {
       pushOpsLog('PERMIT STREAM RE-VERIFY', true)
     })
 
-    const modeCtrl = makeCtrlBtn('地球形态', opsEarthMode === 'particle' ? '粒子模式' : '写实模式', () => {
+    const modeCtrl = makeCtrlBtn('03', '地球形态', opsEarthMode === 'particle' ? '粒子模式' : '写实模式', () => {
       opsEarthMode = opsEarthMode === 'particle' ? 'realistic' : 'particle'
       writeOpsEarthMode(opsEarthMode)
       syncOpsModeBtn()
@@ -2846,12 +3170,12 @@ function mountUegExperience(options) {
     })
     root.appendChild(ctrl)
 
-    // 5) 实时事件流（3 行真实运行日志）
+    // 5) 实时事件流（2 行冷钢重工日志槽）
     const feed = document.createElement('div')
     feed.className = 'c-ueg-ops-feed'
     const feedTitle = document.createElement('div')
     feedTitle.className = 'c-ueg-ops-feedhead'
-    feedTitle.textContent = 'LIVE MISSION FEED'
+    feedTitle.textContent = 'LOG // MISSION FEED'
     const feedList = document.createElement('div')
     feedList.className = 'c-ueg-ops-feedlist'
     feed.appendChild(feedTitle)
@@ -2875,11 +3199,18 @@ function mountUegExperience(options) {
     opsRateEl = rate
     opsUpStateEl = upState
     opsUpValEl = upVal
-    opsChannelEl = chan
-    opsCpuNum = cpuBar.num
-    opsCpuFill = cpuBar.fill
-    opsMemNum = memBar.num
-    opsMemFill = memBar.fill
+    opsUpDotEl = upDot
+    opsScopeCanvas = scopeCanvas
+    opsChannelLeftEl = chanL
+    opsChannelRightEl = chanR
+    opsCpuNum = cpuSlab.val
+    opsCpuSub = cpuSlab.sub
+    opsCpuCells = cpuSlab.cells
+    opsMemNum = memSlab.val
+    opsMemSub = memSlab.sub
+    opsMemCells = memSlab.cells
+    opsCoreGrid = coresGrid
+    opsCoreEls = []
     opsMetaEl = modMeta
     opsBtnBackdrop = bgCtrl.btn
     opsBtnBackdropVal = bgCtrl.val
@@ -2911,6 +3242,7 @@ function mountUegExperience(options) {
       else opsRoot.removeAttribute('data-wide')
     }
     if (resizeOpsCanvas()) drawOpsRadar(typeof performance !== 'undefined' ? performance.now() : Date.now())
+    drawOpsScope(typeof performance !== 'undefined' ? performance.now() : Date.now())
     ensureOpsScrollable()
   }
 
@@ -3019,7 +3351,9 @@ function mountUegExperience(options) {
         pushOpsLog('CHASSIS PALETTE → ' + (pal ? pal.en : nextId.toUpperCase()), true)
       }
       if (isOpsVisible()) {
-        drawOpsRadar(typeof performance !== 'undefined' ? performance.now() : Date.now())
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+        drawOpsRadar(now)
+        drawOpsScope(now)
       }
     },
     stop() {

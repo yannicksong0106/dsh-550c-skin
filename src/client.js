@@ -488,7 +488,7 @@ function teardownModeFurniture() {
     live.ueg = null
   }
   window.__dsh550cConsoleStop = null
-  for (const orphan of document.querySelectorAll('.c-console-head, .c-ueg-ops')) orphan.remove()
+  for (const orphan of document.querySelectorAll('.c-console-head, .c-load, .c-ueg-ops')) orphan.remove()
 }
 
 /** The effect switches, as attributes on <html>: presentation, not state. */
@@ -1023,6 +1023,7 @@ function deactivate() {
   window.__dsh550cConsoleStop = null
   for (const orphan of document.querySelectorAll('.c-dash')) orphan.remove()
   for (const orphan of document.querySelectorAll('.c-console-head')) orphan.remove()
+  for (const orphan of document.querySelectorAll('.c-load')) orphan.remove()
   for (const orphan of document.querySelectorAll('.c-ueg-earth-bg')) orphan.remove()
   for (const anchor of document.querySelectorAll('[data-ueg-earth-anchor]')) anchor.removeAttribute('data-ueg-earth-anchor')
   // Everything below is shared document state. During a live reload this teardown
@@ -1708,6 +1709,13 @@ function FurnitureRow() {
 function apply(ctx) {
   const theme = ctx.theme
   debug('apply: prefs at load =', JSON.stringify(prefs))
+
+  // 可选挂接 DSH 模型目录（0.3.x remote.models.catalog / 0.2.x remote.session.modelCatalog），
+  // 不改变 exports.inject，缺服务时自动回落，绝不影响皮肤加载。
+  let detachEffortCatalog = null
+  try {
+    if (typeof attachEffortCatalog === 'function') detachEffortCatalog = attachEffortCatalog(ctx)
+  } catch { /* 任何目录挂接异常都不能中断皮肤主体启动 */ }
 
   // Registration first: the activation effect below must already be able to
   // resolve one of our ids, or a user who left 550C selected would boot into
@@ -2460,6 +2468,7 @@ const releasePage = installPageClaim(ctx)
 // 卸载：先释放行与页面（owner 释放后协调器立刻重新选举），再拆皮肤自己的东西。
 ctx.effect(
   () => () => {
+    if (typeof detachEffortCatalog === 'function') detachEffortCatalog()
     for (const dispose of settingsRows) {
       if (typeof dispose === 'function') dispose()
     }

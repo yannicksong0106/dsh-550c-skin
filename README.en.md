@@ -178,7 +178,8 @@ All controls live under **Settings → 550C → 外观 (Look)** and apply immedi
 
 | Version | Date | Highlights |
 | --- | --- | --- |
-| **0.1.0-beta.9** | 2026-12-12 | Standalone UEG aerospace skin: 5 zero-flicker dark/light palettes, 620ms portable identity workbench, live Wandering Earth backdrop, WebGL photoreal &amp; 32K pure GPU particle 3D Earth (with frameless daylight optical rendering), full desktop titlebar/rightbar tone sync |
+| **0.1.0-beta.10** | 2026-12-14 | Fix issue #4 (dynamic model-catalog reasoning efforts with `medium`/`xhigh`/`max`, DSH 0.3.x &amp; 0.2.x + Cordis v4 safe), cold-steel heavy-industry UEG sidebars, and physically accurate 3D Earth propulsion engine clusters |
+| 0.1.0-beta.9 | 2026-12-12 | Standalone UEG aerospace skin: 5 zero-flicker dark/light palettes, 620ms portable identity workbench, live Wandering Earth backdrop, WebGL photoreal &amp; 32K pure GPU particle 3D Earth (with frameless daylight optical rendering), full desktop titlebar/rightbar tone sync |
 | 0.1.0-beta.8 | 2026-12-06 | Equal idempotent page election, stable public `--dsh-550c-*` tokens, WCAG AA coding palettes, font decoupling, external-skin/wallpaper yield protocol |
 | 0.1.0-beta.7 | 2026-11-15 | Keep Look settings row orders inside the `10..59` cross-repo band |
 | 0.1.0-beta.6 | 2026-11-11 | Right sidebar instrument; macOS window-drag and DSH 0.2.2 TPS readout fixes |
@@ -231,7 +232,7 @@ Both packages ship a byte-identical `src/page-contract.js` verified by `scripts/
 ## 📌 Known Limitations
 
 - **Desktop updates**: the desktop profile is managed exclusively by the app; the update check guides you to **Settings → Plugins**.
-- **Beta status**: currently `0.1.0-beta.9`; visual refinements continue while the stable public contract stays backwards-compatible.
+- **Beta status**: currently `0.1.0-beta.10`; visual refinements continue while the stable public contract stays backwards-compatible.
 
 ---
 
