@@ -132,7 +132,8 @@
     "compatibility": {
       "dshVersions": [
         "0.2.0-rc.1",
-        "0.2.0-rc.2"
+        "0.2.0-rc.2",
+        "0.3.0-rc.1"
       ]
     },
     "capability": {

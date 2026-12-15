@@ -411,9 +411,9 @@ function readComposerModelName(host) {
   }
 
   const aria = (trigger.getAttribute('aria-label') ?? '').trim()
-  const zhMatch = /选择模型[，,]\s*当前\s+(.+?)(?:[，,]\s*推理等级|$)/.exec(aria)
+  const zhMatch = /选择模型[，,]\s*当前\s*(.+?)(?:[，,]\s*推理等级|$)/.exec(aria)
   if (zhMatch !== null) return zhMatch[1].trim()
-  const enMatch = /Select model,\s*current\s+(.+?)(?:,\s*reasoning effort|$)/i.exec(aria)
+  const enMatch = /Select model,\s*current\s*(.+?)(?:,\s*reasoning effort|$)/i.exec(aria)
   if (enMatch !== null) return enMatch[1].trim()
 
   const title = (trigger.getAttribute('title') ?? '').trim()

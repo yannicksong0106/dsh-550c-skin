@@ -1,0 +1,30 @@
+# CI: the committed browser bundle must match the committed sources, and every
+# contract, palette, layout, effort, and release-boundary check must pass with
+# zero external dependencies.
+#
+# Tests that read a local DSH install (`test/selectors.test.mjs`, real Cordis v4
+# sandbox check) or sibling `dsh-550c-boot` checkout (`scripts/check-skin-contract.mjs`)
+# skip gracefully when absent in a standalone CI runner.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build the browser bundle
+        run: npm run build
+      - name: Parse both halves
+        run: npm run check
+      - name: Run unit, contract, palette, layout, effort, and boundary checks
+        run: npm test
+      - name: The committed bundle must match the sources
+        run: git diff --exit-code -- lib/client.js
