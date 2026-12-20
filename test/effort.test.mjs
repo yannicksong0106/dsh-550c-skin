@@ -4,16 +4,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import vm from 'node:vm'
+import { findLatestDshScope, readSkinCss, readUegSource } from '../scripts/sources.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const effortSrc = readFileSync(resolve(root, 'src/effort.js'), 'utf8')
-const cssSrc = readFileSync(resolve(root, 'src/skin.css'), 'utf8')
+const cssSrc = readSkinCss(root)
 const clientSrc = readFileSync(resolve(root, 'src/client.js'), 'utf8')
-const uegSrc = readFileSync(resolve(root, 'src/ueg.js'), 'utf8')
+const uegSrc = readUegSource(root)
 
 function createMiniDom() {
   class MiniEl {
@@ -98,6 +98,12 @@ function createMiniDom() {
       if (s === 'button[aria-haspopup="menu"]') {
         return this.tagName === 'BUTTON' && this.getAttribute('aria-haspopup') === 'menu'
       }
+      if (s === 'button[role="menuitem"]') {
+        return this.tagName === 'BUTTON' && this.getAttribute('role') === 'menuitem'
+      }
+      if (s === '[data-provider-id][data-model-id]') {
+        return this.hasAttribute('data-provider-id') && this.hasAttribute('data-model-id')
+      }
       if (s === 'button') return this.tagName === 'BUTTON'
       if (s === '[role="menuitemradio"]') return this.getAttribute('role') === 'menuitemradio'
       const attrSub = /^\[class\*=['"]([^'"]+)['"]\]$/.exec(s)
@@ -139,6 +145,7 @@ function createMiniDom() {
     body,
     hidden: false,
     createElement: (tag) => new MiniEl(tag),
+    createElementNS: (_, tag) => new MiniEl(tag),
     querySelectorAll: (sel) => documentElement.querySelectorAll(sel),
     querySelector: (sel) => documentElement.querySelector(sel),
     addEventListener() {},
@@ -426,8 +433,7 @@ test('fallback keeps 4 stops when catalog is unavailable and auto-includes infer
   assert.equal(api.matchEffortStopIndex(withMed.stops, 'Medium'), 2)
 })
 
-test('driveEffortMenu selects medium & xhigh invisibly and cleans up data-550c-driving', async () => {
-  const { api, doc } = loadEffortSandbox()
+function buildEffortMenu(api, doc) {
   const { card, trigger, effEl } = buildComposer(doc, {
     modelLabel: 'GPT-5 Custom',
     effortText: 'Low',
@@ -475,6 +481,12 @@ test('driveEffortMenu selects medium & xhigh invisibly and cleans up data-550c-d
     if (menu) { menu.remove(); menu = null }
   })
 
+  return { card, trigger, effEl, stops }
+}
+
+test('driveEffortMenu selects medium & xhigh invisibly and cleans up data-550c-driving', async () => {
+  const { api, doc } = loadEffortSandbox()
+  const { card, effEl, stops } = buildEffortMenu(api, doc)
   const okMed = await api.driveEffortMenu(stops[2], {
     getHost: () => card,
     getStops: () => stops,
@@ -494,7 +506,7 @@ test('driveEffortMenu selects medium & xhigh invisibly and cleans up data-550c-d
   assert.equal(doc.documentElement.hasAttribute('data-550c-driving'), false)
 })
 
-test('UEG leaves DSH native composer effort selector untouched without mounting .c-ueg-effort', () => {
+test('UEG slider follows the host effort and preserves the underlying controls', () => {
   const { api, doc } = loadEffortSandbox(uegSrc)
   const { card, row } = buildComposer(doc, {
     modelLabel: 'GPT-5 Custom',
@@ -532,18 +544,228 @@ test('UEG leaves DSH native composer effort selector untouched without mounting 
     sidebar: false,
   })
   assert.ok(card.querySelector('.c-ueg-console-head') !== null, 'UEG must mount frameless console header')
-  assert.equal(row.querySelector('.c-ueg-effort'), null, 'UEG must not mount a custom effort slider')
+  const slider = card.querySelector('.c-ueg-effort-range')
+  assert.equal(slider.type, 'range')
+  assert.equal(slider.max, '5')
+  assert.equal(slider.value, '4')
+  assert.equal(slider.closest('[aria-hidden]'), null)
+  assert.equal(slider.getAttribute('aria-label'), '算力（思考强度）')
+  const marks = card.querySelector('.c-ueg-effort-marks')
+  assert.deepEqual(Array.from(marks.children, mark => mark.dataset.label), ['关', '低', '中', '高', '超高', '最大'])
+  assert.equal(marks.children[4].dataset.selected, 'true')
+  assert.equal(card.querySelector('.c-ueg-effort-wake').style.width, '80%')
+  assert.equal(card.querySelector('.c-ueg-effort-now').textContent, '超高')
+  assert.equal(row.children[1].querySelector('.c-ueg-effort-range'), slider)
+  const head = card.querySelector('.c-ueg-console-head')
+  assert.equal(head.querySelector('.c-ueg-effort'), null)
+  assert.ok(head.querySelector('.c-ueg-bus-fill'))
+  assert.notEqual(head.querySelector('.c-ueg-bus').hidden, true)
+  const suffix = row.querySelector('[class*="_triggerEffort"]')
+  suffix.textContent = 'Off'
+  ueg.sync()
+  assert.equal(slider.value, '0')
+  assert.equal(slider.getAttribute('aria-valuetext'), '关')
+  assert.equal(marks.children[0].dataset.selected, 'true')
+  assert.equal(marks.children[4].dataset.selected, 'false')
+  assert.equal(card.querySelector('.c-ueg-effort-wake').style.width, '0%')
+  suffix.textContent = ''
+  ueg.sync()
+  assert.equal(card.querySelector('.c-ueg-effort').hidden, true)
+  assert.notEqual(card.querySelector('.c-ueg-bus').hidden, true)
+  assert.equal(card.querySelectorAll('.c-ueg-effort-range').length, 1)
   assert.ok(row.querySelector('[class*="_triggerEffort"]') !== null, 'DSH native effort trigger remains intact')
 
   ueg.stop()
+  assert.equal(card.querySelector('.c-ueg-effort'), null)
   assert.equal(card.querySelector('.c-ueg-console-head'), null, 'UEG stop() must clean up console header')
 })
 
-test('exports.inject stays safe and CSS hides native effort only while 550C mark is active', () => {
+function effortSliderFixture() {
+  const { api, doc, win } = loadEffortSandbox(uegSrc)
+  const { card, trigger, effEl, stops } = buildEffortMenu(api, doc)
+  const catalog = efforts => api.setEffortCatalogGroupsForTest([{
+    id: 'custom',
+    models: [{ id: 'gpt', name: 'GPT-5 Custom', reasoning: { defaultEffort: 'high', efforts } }],
+  }])
+  catalog(stops)
+  win.setTimeout = (fn) => setTimeout(fn, 0)
+  const ueg = api.mountUegExperience({ backdrop: 'off', console: true, brand: false, sidebar: false })
+  const slider = card.querySelector('.c-ueg-effort-range')
+  function input(value) {
+    slider.value = String(value)
+    slider.dispatchEvent({ type: 'input' })
+  }
+  // MiniEl.dispatchEvent does not return promises. Await the async handler directly.
+  const commit = () => slider._listeners.get('change')[0]()
+  return { card, trigger, effEl, stops, catalog, doc, win, ueg, slider, input, commit }
+}
+
+test('UEG planet follows the pointer between stops and snaps back on release or cancel', () => {
+  const { card, trigger, slider, input, ueg } = effortSliderFixture()
+  const wake = card.querySelector('.c-ueg-effort-wake')
+  const down = { type: 'pointerdown', isPrimary: true, pointerId: 1, button: 0 }
+  slider.dispatchEvent(down)
+  slider.dispatchEvent({ type: 'pointermove', pointerId: 1, clientX: 44 })
+  const pulled = parseFloat(wake.style.width)
+  assert.ok(pulled > 20 && pulled < 22, 'a nearby stop gently attracts the globe')
+  slider.dispatchEvent({ type: 'pointerup', pointerId: 1 })
+  assert.equal(wake.style.width, '20%')
+  slider.dispatchEvent(down)
+  slider.dispatchEvent({ type: 'pointermove', pointerId: 1, clientX: 146 })
+  input(4)
+  ueg.sync()
+  assert.equal(wake.style.width, '73%')
+  slider.dispatchEvent({ type: 'pointercancel', pointerId: 1 })
+  assert.equal(wake.style.width, '20%')
+  assert.equal(trigger.clicked, 0)
+  ueg.stop()
+})
+
+test('UEG finale Earth settles without overshooting on reversal and stops on teardown', () => {
+  const { card, win, slider, ueg } = effortSliderFixture()
+  const planet = card.querySelector('.c-ueg-effort-planet')
+  assert.equal(planet.firstChild.src, '/dsh-550c-skin/assets/ueg-finale-earth.webm')
+  const wake = card.querySelector('.c-ueg-effort-wake')
+  const position = () => parseFloat(wake.style.width)
+  let frame
+  win.requestAnimationFrame = cb => { frame = cb; return 1 }
+  win.cancelAnimationFrame = () => { frame = null }
+  slider.dispatchEvent({ type: 'pointerdown', isPrimary: true, pointerId: 1, button: 0 })
+  slider.dispatchEvent({ type: 'pointermove', pointerId: 1, clientX: 200 })
+  const t = Date.now()
+  frame(t + 16)
+  const halfway = position()
+  assert.ok(halfway > 20 && halfway < 100)
+  slider.dispatchEvent({ type: 'pointermove', pointerId: 1, clientX: 0 })
+  frame(t + 32)
+  assert.ok(position() > 0 && position() < halfway)
+  frame(t + 250)
+  assert.equal(position(), 0)
+  slider.dispatchEvent({ type: 'pointerup', pointerId: 1 })
+  ueg.stop()
+  assert.equal(frame, null)
+})
+
+test('UEG previews locally, cancels a drag and serializes consecutive changes', async () => {
+  const { trigger, effEl, ueg, slider, input, commit } = effortSliderFixture()
+  input(4)
+  ueg.sync()
+  assert.equal(slider.value, '4')
+  assert.equal(effEl.textContent, 'Low')
+  assert.equal(trigger.clicked, 0)
+  slider.dispatchEvent({ type: 'pointercancel' })
+  assert.equal(slider.value, '1')
+  assert.equal(slider.getAttribute('aria-valuetext'), '低')
+  input(2)
+  const applying = commit()
+  input(3)
+  await commit()
+  input(5)
+  await commit()
+  await applying
+  assert.equal(effEl.textContent, 'Max')
+  assert.equal(trigger.clicked, 2)
+  ueg.stop()
+})
+
+test('UEG hides the bottom control with a single stop and cancels a stale pending drive', async () => {
+  const { card, trigger, stops, catalog, doc, ueg, slider, input, commit } = effortSliderFixture()
+  catalog(stops.slice(1, 2))
+  ueg.sync()
+  assert.equal(card.querySelector('.c-ueg-effort').hidden, true)
+  catalog([stops[1], stops[3]])
+  ueg.sync()
+  assert.equal(slider.max, '1')
+  assert.equal(slider.value, '0')
+  const marks = card.querySelector('.c-ueg-effort-marks')
+  assert.deepEqual(Array.from(marks.children, mark => mark.dataset.label), ['低', '高'])
+  input(1)
+  assert.equal(card.querySelector('.c-ueg-effort-wake').style.width, '100%')
+  assert.equal(card.querySelector('.c-ueg-effort').dataset.level, 'max')
+  const drive = commit()
+  trigger.firstChild.textContent = 'Other model'
+  await drive
+  assert.equal(trigger.clicked, 0)
+  assert.equal(doc.documentElement.hasAttribute('data-550c-driving'), false)
+  trigger.firstChild.textContent = 'GPT-5 Custom'
+  ueg.sync()
+  input(1)
+  const last = commit()
+  ueg.stop()
+  await last
+  assert.equal(trigger.clicked, 0)
+  assert.equal(doc.documentElement.hasAttribute('data-550c-driving'), false)
+})
+
+test('UEG replaces only the current model menu effort row, restoring it when unavailable or stopped', () => {
+  const { doc, trigger, ueg, effEl } = effortSliderFixture()
+  function addMenu(labels) {
+    const root = doc.createElement('div')
+    for (const text of labels) {
+      const button = doc.createElement('button')
+      button.setAttribute('role', 'menuitem')
+      const label = doc.createElement('span')
+      label.className = 'dsh_cellLabel'
+      label.textContent = text
+      button.appendChild(label)
+      root.appendChild(button)
+    }
+    doc.body.appendChild(root)
+    return root
+  }
+  const unrelated = addMenu(['推理等级'])
+  const menu = addMenu(['模型', '推理等级', '智能体团队协作'])
+  doc.getElementById = id => id === 'chooser' ? menu : null
+  trigger.setAttribute('aria-expanded', 'true')
+  trigger.setAttribute('aria-controls', 'chooser')
+  const marked = () => Array.from(doc.querySelectorAll('[data-ueg-effort-item]'))
+  ueg.sync()
+  assert.deepEqual(marked(), [menu.children[1]])
+  assert.ok(!unrelated.firstChild.hasAttribute('data-ueg-effort-item'))
+  effEl.textContent = ''
+  ueg.sync()
+  assert.equal(marked().length, 0)
+  effEl.textContent = 'Low'
+  trigger.removeAttribute('aria-controls')
+  menu.setAttribute('data-model-menu', '')
+  menu.children[1].firstChild.textContent = 'Effort'
+  ueg.sync()
+  assert.deepEqual(marked(), [menu.children[1]])
+  ueg.stop()
+  assert.equal(marked().length, 0)
+})
+
+test('UEG uses actual toolbar space and moves above the tools only when needed', () => {
+  const { card, trigger, ueg, catalog, stops } = effortSliderFixture()
+  const trailing = trigger.parentElement
+  const row = trailing.parentElement
+  row.clientWidth = 590
+  row.firstChild.offsetWidth = 140
+  trailing.offsetWidth = 90
+  catalog(stops.slice(0, 5))
+  ueg.sync()
+  const control = card.querySelector('.c-ueg-effort')
+  assert.equal(control.parentElement, row)
+  trailing.offsetWidth = 260
+  catalog(stops)
+  ueg.sync()
+  assert.equal(control.parentElement, card)
+  assert.equal(control.dataset.stacked, 'true')
+  trailing.offsetWidth = 90
+  catalog(stops.slice(0, 5))
+  ueg.sync()
+  assert.equal(control.parentElement, row)
+  ueg.stop()
+})
+
+test('exports.inject stays safe and each skin hides only the effort UI it replaces', () => {
   assert.match(clientSrc, /exports\.inject\s*=\s*\['theme',\s*'slots'\]/)
   const cssClean = cssSrc.replace(/\/\*[\s\S]*?\*\//g, '')
   assert.match(cssClean, /html\[data-550c\]:not\(\[data-ueg-skin='on'\]\)\[data-550c-mark='on'\]\s+\[class\*='_triggerEffort'\]/)
-  assert.equal(/html\[data-550c\]\[data-ueg-skin='on'\][^\n]*_triggerEffort/.test(cssClean), false, 'UEG must never hide native _triggerEffort')
+  const suffixRules = cssClean.split('\n').filter(line => line.includes('_triggerEffort') && line.includes('data-ueg-skin') && !line.includes(':not([data-ueg-skin'))
+  assert.equal(suffixRules.length, 1)
+  assert.ok(suffixRules[0].includes('[data-composer-card]:has(.c-ueg-effort:not([hidden]))'))
+  assert.ok(cssClean.includes("html[data-550c][data-ueg-skin='on'] [data-ueg-effort-item]"))
   assert.equal(/html\[data-550c\]\s+\[class\*='_triggerEffort'\]/.test(cssClean), false, 'must not globally hide _triggerEffort')
   assert.equal(
     /[A-Za-z0-9]{5,}_(?:triggerEffort|triggerLabel|cell|cellLabel|menu|option|modelName|row|trailing)/.test(effortSrc),
@@ -553,16 +775,9 @@ test('exports.inject stays safe and CSS hides native effort only while 550C mark
 })
 
 test('built lib/client.js activates cleanly inside real Cordis v4 with or without remote services', async (t) => {
-  const cordisPath = join(
-    process.env.DSH_HOME || join(homedir(), '.dsh'),
-    'profiles',
-    'node_modules',
-    '@deepseek-ai',
-    'cordis',
-    'lib',
-    'index.js',
-  )
-  if (!existsSync(cordisPath)) {
+  const scope = findLatestDshScope('cordis/lib/index.js')
+  const cordisPath = scope ? join(scope.dir, 'cordis', 'lib', 'index.js') : null
+  if (!cordisPath || !existsSync(cordisPath)) {
     t.skip('local @deepseek-ai/cordis not installed')
     return
   }
@@ -670,4 +885,162 @@ test('built lib/client.js activates cleanly inside real Cordis v4 with or withou
     }
     await fiber.dispose()
   }
+})
+
+test('DSH 0.3.0-rc.3 ModelSelect: data-provider-id/data-model-id badge lookup, OFF_HIDDEN_PROVIDERS, [data-model-menu] & remote.$on', async () => {
+  const { api, doc } = loadEffortSandbox()
+  const events = new Map()
+  let catalogVersion = 1
+  const catalogV1 = [
+    {
+      id: 'deepseek-official',
+      models: [
+        {
+          id: 'deepseek-reasoner',
+          name: 'DeepSeek-V3.2',
+          reasoning: {
+            defaultEffort: 'high',
+            efforts: [
+              { id: 'off', name: '关闭' },
+              { id: 'low', name: '低' },
+              { id: 'high', name: '高' },
+            ],
+          },
+        },
+      ],
+    },
+    {
+      id: 'custom-provider',
+      models: [
+        {
+          id: 'deepseek-reasoner',
+          name: 'DeepSeek-V3.2',
+          reasoning: {
+            defaultEffort: 'medium',
+            efforts: [
+              { id: 'off', name: 'Off' },
+              { id: 'low', name: 'Low' },
+              { id: 'medium', name: 'Medium' },
+              { id: 'high', name: 'High' },
+            ],
+          },
+        },
+      ],
+    },
+  ]
+  const detach = api.attachEffortCatalog({
+    inject: (_deps, cb) => {
+      cb({
+        remote: {
+          models: {
+            catalog: async () => ({
+              ok: true,
+              value: {
+                groups: catalogVersion === 1
+                  ? catalogV1
+                  : [
+                      {
+                        id: 'deepseek-official',
+                        models: [
+                          {
+                            id: 'deepseek-reasoner',
+                            name: 'DeepSeek-V3.2',
+                            reasoning: {
+                              defaultEffort: 'high',
+                              efforts: [
+                                { id: 'off', name: '关闭' },
+                                { id: 'low', name: '低' },
+                                { id: 'medium', name: '中' },
+                                { id: 'high', name: '高' },
+                              ],
+                            },
+                          },
+                        ],
+                      },
+                    ],
+              },
+            }),
+          },
+          $on: (name, fn) => {
+            events.set(name, fn)
+            return () => events.delete(name)
+          },
+        },
+      })
+      return () => {}
+    },
+  })
+  await new Promise((r) => setTimeout(r, 10))
+
+  // Build DSH 0.3.0-rc.3 trigger with badge + data-provider-id/data-model-id
+  const card = doc.createElement('div')
+  card.setAttribute('data-composer-card', '')
+  const trigger = doc.createElement('button')
+  trigger.setAttribute('aria-haspopup', 'menu')
+  const tLabel = doc.createElement('span')
+  tLabel.className = '_7KE1Ra_triggerLabel'
+  const tagged = doc.createElement('span')
+  tagged.setAttribute('data-provider-id', 'deepseek-official')
+  tagged.setAttribute('data-model-id', 'deepseek-reasoner')
+  const badge = doc.createElement('span')
+  badge.className = '_7KE1Ra_badge'
+  badge.textContent = 'NEW'
+  const nameText = doc.createElement('span')
+  nameText.className = '_7KE1Ra_badgedNameText'
+  nameText.textContent = 'DeepSeek-V3.2'
+  tagged.appendChild(badge)
+  tagged.appendChild(nameText)
+  tLabel.appendChild(tagged)
+  const tEffort = doc.createElement('span')
+  tEffort.className = '_7KE1Ra_triggerEffort'
+  tEffort.textContent = '高'
+  trigger.appendChild(tLabel)
+  trigger.appendChild(tEffort)
+  card.appendChild(trigger)
+  doc.body.appendChild(card)
+
+  // Official provider hides `off` (defaultEffort is 'high'), leaving ['low', 'high']
+  const resOfficial = api.resolveComposerEffortStops(card)
+  assert.equal(resOfficial.source, 'catalog')
+  assert.deepEqual(Array.from(resOfficial.stops, (s) => s.id), ['low', 'high'])
+
+  // Switching data-provider-id to custom-provider with identical model name/id keeps `off` and resolves 4 stops
+  tagged.setAttribute('data-provider-id', 'custom-provider')
+  const resCustom = api.resolveComposerEffortStops(card)
+  assert.deepEqual(Array.from(resCustom.stops, (s) => s.id), ['off', 'low', 'medium', 'high'])
+
+  // remote.$on('llm/models-updated') refreshes catalog automatically
+  tagged.setAttribute('data-provider-id', 'deepseek-official')
+  catalogVersion = 2
+  assert.ok(events.has('llm/models-updated'), 'must subscribe to llm/models-updated')
+  events.get('llm/models-updated')()
+  await new Promise((r) => setTimeout(r, 10))
+  const resRefreshed = api.resolveComposerEffortStops(card)
+  assert.deepEqual(Array.from(resRefreshed.stops, (s) => s.id), ['low', 'medium', 'high'])
+
+  // Drive a flat single-pane [data-model-menu] directly exposing [role="menuitemradio"]
+  let menuNode = null
+  trigger.addEventListener('click', () => {
+    if (menuNode) menuNode.remove()
+    menuNode = doc.createElement('div')
+    menuNode.setAttribute('data-model-menu', '')
+    for (const label of ['低', '中', '高']) {
+      const opt = doc.createElement('button')
+      opt.setAttribute('role', 'menuitemradio')
+      opt.textContent = label
+      opt.addEventListener('click', () => { tEffort.textContent = label })
+      menuNode.appendChild(opt)
+    }
+    doc.body.appendChild(menuNode)
+  })
+  const okFlat = await api.driveEffortMenu(
+    resRefreshed.stops.find((s) => s.id === 'medium'),
+    { getHost: () => card, getStops: () => resRefreshed.stops, sleep: () => Promise.resolve() },
+  )
+  assert.equal(okFlat, true, 'must drive flat [data-model-menu] without requiring secondary cell click')
+  assert.equal(tEffort.textContent, '中')
+  assert.equal(doc.documentElement.hasAttribute('data-550c-driving'), false)
+
+  detach()
+  assert.equal(events.size, 0, 'detaching must unsubscribe all remote.$on listeners')
 })

@@ -11,7 +11,7 @@
 [![npm total](https://img.shields.io/npm/dt/dsh-550c-skin?style=flat-square&label=total%20downloads)](https://www.npmjs.com/package/dsh-550c-skin)
 [![Stars](https://img.shields.io/github/stars/yannicksong0106/dsh-550c-skin?style=flat-square&logo=github&label=Stars)](https://github.com/yannicksong0106/dsh-550c-skin/stargazers)
 [![Forks](https://img.shields.io/github/forks/yannicksong0106/dsh-550c-skin?style=flat-square&label=Forks)](https://github.com/yannicksong0106/dsh-550c-skin/forks)
-[![License](https://img.shields.io/github/license/yannicksong0106/dsh-550c-skin?style=flat-square&label=license)](LICENSE)
+[![License](https://img.shields.io/badge/license-MITNC--1.0-red?style=flat-square)](LICENSE)
 
 [Gallery](#-gallery) · [UEG Workspace](#-standalone-ueg-aerospace-skin) · [550C Palettes](#-five-classic-550c-palettes) · [Dashboard](#-screen-treatment--right-sidebar-instrument) · [Install](#-install) · [Settings](#-settings-overview) · [Public Contract](#-public-contract--host-yield-protocol) · [Changelog](CHANGELOG.md)
 
@@ -70,6 +70,7 @@ A completely independent modern aerospace visual system with its own dedicated s
       <h3>🌍 Live Wandering Earth &amp; 32K GPU Particle Globe</h3>
       <ul>
         <li><b>Thrust-Pole Dynamic Backdrop</b>: bundled Blender-rendered Wandering Earth thrust-pole loop with frameless <code>UEG // COMMAND LINK</code> composer telemetry</li>
+        <li><b>Reasoning effort</b> — Drag the Wandering Earth and release to apply a level, click a diamond, or use the arrow keys. The slider fills the space between the toolbar controls. While it is available, it replaces the effort row in the model menu and the level beside the model name. The top strip shows throughput independently.</li>
         <li><b>Right-Sidebar <code>UEG // OPS DECK</code></b>: real-time WebGL 3D Wandering Earth with pointer-drag 3D orbit controls and live <code>NEURAL UPLINK</code> waveform</li>
         <li><b>Dual Render Modes</b>: one-click toggle between <b>Photoreal</b> (atmosphere, city lights &amp; equatorial engine belt) and <b>32,000 Pure GPU Particles</b> with hardware depth sorting</li>
       </ul>
@@ -178,6 +179,7 @@ All controls live under **Settings → 550C → 外观 (Look)** and apply immedi
 
 | Version | Date | Highlights |
 | --- | --- | --- |
+| **0.1.0-beta.11** | 2026-12-20 | UEG Earth slider for reasoning effort, a cleaner model menu, improved model detection and version-aware theme checks |
 | **0.1.0-beta.10** | 2026-12-14 | Fix issue #4 (dynamic model-catalog reasoning efforts with `medium`/`xhigh`/`max`, DSH 0.3.x &amp; 0.2.x + Cordis v4 safe), cold-steel heavy-industry UEG sidebars, and physically accurate 3D Earth propulsion engine clusters |
 | 0.1.0-beta.9 | 2026-12-12 | Standalone UEG aerospace skin: 5 zero-flicker dark/light palettes, 620ms portable identity workbench, live Wandering Earth backdrop, WebGL photoreal &amp; 32K pure GPU particle 3D Earth (with frameless daylight optical rendering), full desktop titlebar/rightbar tone sync |
 | 0.1.0-beta.8 | 2026-12-06 | Equal idempotent page election, stable public `--dsh-550c-*` tokens, WCAG AA coding palettes, font decoupling, external-skin/wallpaper yield protocol |
@@ -232,12 +234,14 @@ Both packages ship a byte-identical `src/page-contract.js` verified by `scripts/
 ## 📌 Known Limitations
 
 - **Desktop updates**: the desktop profile is managed exclusively by the app; the update check guides you to **Settings → Plugins**.
-- **Beta status**: currently `0.1.0-beta.10`; visual refinements continue while the stable public contract stays backwards-compatible.
+- **Beta releases** may refine the visuals while keeping public tokens and cross-package contracts backwards-compatible.
 
 ---
 
 <div align="center">
 
-MIT © [Ziyang Song](https://github.com/yannicksong0106) · Original palette from [Voidpocket](https://github.com/Voidpocket) · See [CREDITS.md](CREDITS.md)
+Starting with 0.1.0-beta.11, new original work by Ziyang Song is licensed under [MITNC-1.0](LICENSE). Previously MIT-licensed work and third-party contributions retain their original terms. See [CREDITS.md](CREDITS.md).
+
+© [Ziyang Song](https://github.com/yannicksong0106) · Original palette from [Voidpocket](https://github.com/Voidpocket) · See [CREDITS.md](CREDITS.md)
 
 </div>

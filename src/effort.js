@@ -322,6 +322,15 @@ function attachEffortCatalog(ctx) {
   effortCatalogState.attached = true
 
   const fibers = []
+  const bindRemoteUpdates = (remote) => {
+    if (!remote || typeof remote.$on !== 'function') return
+    for (const eventName of ['llm/models-updated', 'llm/adapters-updated', 'settings/document-updated']) {
+      try {
+        const off = remote.$on(eventName, () => { void refreshEffortCatalog(true) })
+        if (typeof off === 'function') fibers.push(off)
+      } catch { /* 某些旧版或精简宿主的 remote 不支持该事件，静默跳过 */ }
+    }
+  }
   if (typeof ctx.inject === 'function') {
     // DSH 0.3.0-rc.1+: remote.models.catalog()
     try {
@@ -333,6 +342,7 @@ function attachEffortCatalog(ctx) {
           if (ns && typeof ns.catalog === 'function') {
             setEffortCatalogFetcher(() => ns.catalog(), 2)
           }
+          bindRemoteUpdates(scope.remote)
         } catch { /* ignore */ }
       })
       if (fModels) fibers.push(fModels)
@@ -348,6 +358,7 @@ function attachEffortCatalog(ctx) {
           if (ns && typeof ns.modelCatalog === 'function') {
             setEffortCatalogFetcher(() => ns.modelCatalog(), 1)
           }
+          bindRemoteUpdates(scope.remote)
         } catch { /* ignore */ }
       })
       if (fSession) fibers.push(fSession)
@@ -361,6 +372,7 @@ function attachEffortCatalog(ctx) {
       } else if (r && r.session && typeof r.session.modelCatalog === 'function') {
         setEffortCatalogFetcher(() => r.session.modelCatalog(), 1)
       }
+      bindRemoteUpdates(r)
     } catch { /* ignore */ }
   }
 
@@ -400,9 +412,31 @@ function readComposerEffortLabel(host) {
   return (scope.querySelector('[class*="_triggerEffort"]')?.textContent ?? '').trim()
 }
 
+/** DSH 0.3.0-rc.3 `ModelSelect` 隐藏 `off` 档的官方 provider 集合（除非 defaultEffort === 'off'）。 */
+const OFF_HIDDEN_PROVIDERS = new Set(['deepseek-account', 'deepseek-official'])
+
+/**
+ * 读取 DSH 0.3.0-rc.3+ 在 trigger 标签上输出的稳定语义属性（不受 badge / 展示名改版影响）。
+ */
+function readComposerModelSelection(host) {
+  const trigger = findComposerModelTrigger(host)
+  if (trigger === null) return { providerId: '', modelId: '' }
+  const tagged = trigger.querySelector('[data-provider-id][data-model-id]')
+  if (tagged === null) return { providerId: '', modelId: '' }
+  return {
+    providerId: String(tagged.getAttribute('data-provider-id') ?? '').trim(),
+    modelId: String(tagged.getAttribute('data-model-id') ?? '').trim(),
+  }
+}
+
 function readComposerModelName(host) {
   const trigger = findComposerModelTrigger(host)
   if (trigger === null) return ''
+
+  // DSH 0.3.0-rc.3 带 badge 的模型会把纯名字放进 _badgedNameText，优先读它避免把 badge 文本混进模型名
+  const badgedText = trigger.querySelector('[class*="_badgedNameText"]')
+  const fromBadged = (badgedText?.textContent ?? '').trim()
+  if (fromBadged !== '') return fromBadged
 
   const labelEl = trigger.querySelector('[class*="_triggerLabel"]')
   const fromLabel = (labelEl?.textContent ?? '').trim()
@@ -428,61 +462,83 @@ function readComposerModelName(host) {
 }
 
 function flattenCatalogModels(groups) {
-  const models = []
-  if (!Array.isArray(groups)) return models
+  const entries = []
+  if (!Array.isArray(groups)) return entries
   for (const group of groups) {
     if (!group || !Array.isArray(group.models)) continue
+    const providerId = String(group.id ?? '').trim()
     for (const model of group.models) {
-      if (model && typeof model === 'object') models.push(model)
+      if (model && typeof model === 'object') entries.push({ model, providerId })
     }
   }
-  return models
+  return entries
 }
 
 function pickBestCatalogModel(candidates, currentEffortText) {
   if (candidates.length === 0) return null
   if (candidates.length === 1) return candidates[0]
   if (currentEffortText !== '') {
-    const matched = candidates.find((m) => {
-      const efforts = m.reasoning?.efforts
+    const matched = candidates.find((entry) => {
+      const efforts = entry.model.reasoning?.efforts
       if (!Array.isArray(efforts) || efforts.length === 0) return false
       const stops = buildEffortStops(efforts)
       return matchEffortStopIndex(stops, currentEffortText) !== null
     })
     if (matched) return matched
   }
-  return candidates.find((m) => Array.isArray(m.reasoning?.efforts) && m.reasoning.efforts.length > 0) ?? candidates[0]
+  return candidates.find((entry) => Array.isArray(entry.model.reasoning?.efforts) && entry.model.reasoning.efforts.length > 0) ?? candidates[0]
 }
 
-function findCatalogModel(groups, modelName, currentEffortText) {
-  const clean = String(modelName ?? '').trim()
-  if (clean === '' || !Array.isArray(groups)) return null
-  const models = flattenCatalogModels(groups)
-  if (models.length === 0) return null
+function findCatalogEntry(groups, modelName, currentEffortText, selection) {
+  if (!Array.isArray(groups)) return null
+  const entries = flattenCatalogModels(groups)
+  if (entries.length === 0) return null
 
-  const exact = models.filter((m) => m.name === clean || m.id === clean)
+  const provId = String(selection?.providerId ?? '').trim()
+  const modId = String(selection?.modelId ?? '').trim()
+  if (modId !== '') {
+    if (provId !== '') {
+      const exactPair = entries.find((e) => e.providerId === provId && e.model.id === modId)
+      if (exactPair) return exactPair
+    }
+    const byId = entries.filter((e) => e.model.id === modId)
+    if (byId.length > 0) return pickBestCatalogModel(byId, currentEffortText)
+  }
+
+  const clean = String(modelName ?? '').trim()
+  if (clean === '') return null
+
+  const exact = entries.filter((e) => e.model.name === clean || e.model.id === clean)
   if (exact.length > 0) return pickBestCatalogModel(exact, currentEffortText)
 
   const lower = clean.toLowerCase()
-  const ci = models.filter(
-    (m) => String(m.name ?? '').toLowerCase() === lower || String(m.id ?? '').toLowerCase() === lower,
+  const ci = entries.filter(
+    (e) => String(e.model.name ?? '').toLowerCase() === lower || String(e.model.id ?? '').toLowerCase() === lower,
   )
   if (ci.length > 0) return pickBestCatalogModel(ci, currentEffortText)
 
   return null
 }
 
-function stopsFromCatalogModel(model) {
+function findCatalogModel(groups, modelName, currentEffortText, selection) {
+  return findCatalogEntry(groups, modelName, currentEffortText, selection)?.model ?? null
+}
+
+function stopsFromCatalogModel(model, providerId) {
   const reasoning = model?.reasoning
   if (!reasoning || !Array.isArray(reasoning.efforts) || reasoning.efforts.length === 0) return null
+  const hidesOff = typeof providerId === 'string' && OFF_HIDDEN_PROVIDERS.has(providerId)
+  const offered = hidesOff
+    ? reasoning.efforts.filter((effort) => normalizeEffortId(effort?.id ?? '') !== 'off' || effort?.id === reasoning.defaultEffort)
+    : reasoning.efforts
   const raw = []
   if (
     reasoning.defaultEffort === undefined &&
-    !reasoning.efforts.some((e) => normalizeEffortId(e?.id ?? '') === 'default')
+    !offered.some((e) => normalizeEffortId(e?.id ?? '') === 'default')
   ) {
     raw.push({ id: 'default', name: 'Default' })
   }
-  for (const effort of reasoning.efforts) {
+  for (const effort of offered) {
     if (!effort || typeof effort !== 'object') continue
     raw.push({
       id: String(effort.id ?? effort.name ?? ''),
@@ -498,13 +554,17 @@ function stopsFromCatalogModel(model) {
  * 优先级：模型目录 → 子菜单已采集档位 → 经典四档（若当前标签暴露了 medium/xhigh/minimal 则自动并入）。
  */
 function resolveComposerEffortStops(host) {
-  const modelName = readComposerModelName(host)
+  const selection = readComposerModelSelection(host)
+  const modelName = readComposerModelName(host) || selection.modelId
   const currentEffortText = readComposerEffortLabel(host)
+  const cacheKey = selection.providerId && selection.modelId
+    ? selection.providerId + '/' + selection.modelId
+    : modelName
 
-  if (effortCatalogState.groups !== null && modelName !== '') {
-    const model = findCatalogModel(effortCatalogState.groups, modelName, currentEffortText)
-    if (model !== null) {
-      const stops = stopsFromCatalogModel(model)
+  if (effortCatalogState.groups !== null && (modelName !== '' || selection.modelId !== '')) {
+    const entry = findCatalogEntry(effortCatalogState.groups, modelName, currentEffortText, selection)
+    if (entry !== null) {
+      const stops = stopsFromCatalogModel(entry.model, entry.providerId)
       if (stops !== null) {
         return { stops, available: true, source: 'catalog', modelName }
       }
@@ -517,6 +577,14 @@ function resolveComposerEffortStops(host) {
   }
 
   // 次级兜底：之前驱动子菜单时采集到的真实选项列表
+  if (cacheKey !== '' && effortCatalogState.harvestedByModel.has(cacheKey)) {
+    return {
+      stops: effortCatalogState.harvestedByModel.get(cacheKey),
+      available: true,
+      source: 'harvested',
+      modelName,
+    }
+  }
   if (modelName !== '' && effortCatalogState.harvestedByModel.has(modelName)) {
     return {
       stops: effortCatalogState.harvestedByModel.get(modelName),
@@ -618,6 +686,11 @@ function harvestMenuOptions(modelName, options) {
 function dismissOpenMenus() {
   if (document.body === null) return
   try {
+    if (typeof PointerEvent === 'function') {
+      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    }
+  } catch { /* ignore */ }
+  try {
     if (typeof MouseEvent === 'function') {
       document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
     }
@@ -625,8 +698,21 @@ function dismissOpenMenus() {
   try { document.body.click() } catch { /* ignore */ }
 }
 
+function activeModelMenuRoot() {
+  return document.querySelector('[data-model-menu]') ?? document
+}
+
+function findEffortMenuEntry(menuRoot) {
+  for (const candidate of menuRoot.querySelectorAll('[class*="_cell"], button[role="menuitem"]')) {
+    const labelEl = candidate.querySelector('[class*="_cellLabel"]')
+    const label = (labelEl !== null ? labelEl.textContent : candidate.textContent ?? '').trim()
+    if (/推理|等级|Effort|Reasoning/i.test(label)) return candidate
+  }
+  return null
+}
+
 /**
- * 隐形驱动 DSH 原生「模型 → 推理等级」二级菜单以真实切换档位。
+ * 隐形驱动 DSH 原生「模型 → 推理等级」二级菜单以真实切换档位（兼容 0.2.x 与 0.3.0-rc.3+）。
  * 通过 `html[data-550c-driving]` 在整个点击流程内隐藏弹窗（`visibility:hidden`），
  * `finally` 内无条件撤标，保证任何异常都不会让原生菜单卡在不可见态。
  */
@@ -635,7 +721,11 @@ async function driveEffortMenu(stop, ctx) {
   const trigger = findComposerModelTrigger(host)
   if (trigger === null || !stop) return false
 
-  const modelName = readComposerModelName(host)
+  const selection = readComposerModelSelection(host)
+  const modelName = readComposerModelName(host) || selection.modelId
+  const harvestKey = selection.providerId && selection.modelId
+    ? selection.providerId + '/' + selection.modelId
+    : modelName
   const sleep = ctx.sleep
   const waitFor = async (find) => {
     for (let attempt = 0; attempt < 24; attempt += 1) {
@@ -663,29 +753,41 @@ async function driveEffortMenu(stop, ctx) {
       dismissOpenMenus()
       await sleep(60)
 
+      if (ctx.isCancelled?.()) return false
       trigger.click()
-      const cell = await waitFor(() => {
-        for (const candidate of document.querySelectorAll('[class*="_cell"]')) {
-          const label = (candidate.querySelector('[class*="_cellLabel"]')?.textContent ?? '').trim()
-          if (/推理|等级|Effort|Reasoning/i.test(label)) return candidate
-        }
+      // 兼容两类菜单结构：
+      //   1. DSH 0.2.x / 0.3.0-rc.3 ROOT_PANE → 先点「推理等级」cell 钻入 EFFORT_PANE；
+      //   2. 未来若把推理档位直接平铺在根菜单，则直接命中 [role="menuitemradio"] 无需二次钻入。
+      const stage = await waitFor(() => {
+        const menuRoot = activeModelMenuRoot()
+        const cell = findEffortMenuEntry(menuRoot)
+        if (cell !== null) return { kind: 'cell', node: cell }
+        const direct = Array.from(menuRoot.querySelectorAll('[role="menuitemradio"]'))
+        if (direct.length > 0) return { kind: 'options', nodes: direct }
         return null
       })
-      if (cell === null) {
+      if (stage === null) {
         dismissOpenMenus()
         return false
       }
 
-      cell.click()
       let seenOptions = null
-      const option = await waitFor(() => {
-        const options = Array.from(document.querySelectorAll('[class*="_option"], [role="menuitemradio"]'))
-        if (options.length === 0) return null
-        seenOptions = options
-        return findMatchingMenuOption(options, stop)
-      })
+      let option = null
+      if (stage.kind === 'options') {
+        seenOptions = stage.nodes
+        option = findMatchingMenuOption(stage.nodes, stop)
+      } else {
+        stage.node.click()
+        option = await waitFor(() => {
+          const menuRoot = activeModelMenuRoot()
+          const options = Array.from(menuRoot.querySelectorAll('[class*="_option"], [role="menuitemradio"]'))
+          if (options.length === 0) return null
+          seenOptions = options
+          return findMatchingMenuOption(options, stop)
+        })
+      }
       if (seenOptions !== null && effortCatalogState.groups === null) {
-        harvestMenuOptions(modelName, seenOptions)
+        harvestMenuOptions(harvestKey, seenOptions)
       }
       if (option !== null) option.click()
       await sleep(90)

@@ -584,11 +584,16 @@ function mountDashboard() {
   }
 
   const findHost = () => {
-    const panel = document.querySelector('[data-rightbar-col]')
+    const panel = document.querySelector('[data-rightbar-col], [data-sidebar-right-panel]')
     if (panel === null) return null
     // 只要 tabBody：panelBody 是包着整个面板的表层，把仪表插在那儿会变成
     // "面板旁边多出来的一栏"（上一版就是这个错）。没有就等下一轮。
-    return panel.querySelector('[class*="tabBody"]') ?? panel.querySelector('[class*="_tabHostBody"]') ?? null
+    return (
+      panel.querySelector('[class*="tabBody"]') ??
+      panel.querySelector('[data-dockkit-pane-body]') ??
+      panel.querySelector('[class*="_tabHostBody"]') ??
+      null
+    )
   }
 
   /**
@@ -630,12 +635,12 @@ function mountDashboard() {
     // 自己给自己制造二次回流。宁可晚一拍（调用点本身都已在防抖之后）。
     if (dragging) return
     if (performance.now() - lastResizeAt < 150) return
-    const panel = document.querySelector('[data-rightbar-col]')
+    const panel = document.querySelector('[data-rightbar-col], [data-sidebar-right-panel]')
     if (panel === null) return
     // 面板开合动画期间宽度逼近 0，这个阶段的测量没有意义。
     if (panel.clientWidth < 120) return
     let target = null
-    let el = panel.querySelector('[class*="_guide"]') ?? findHost()
+    let el = panel.querySelector('[data-sidebar-right-guide], [class*="_guide"]') ?? findHost()
     while (el !== null && el !== document.body && el !== document.documentElement) {
       const cs = window.getComputedStyle(el)
       const scrolls = cs.overflowY === 'auto' || cs.overflowY === 'scroll'
@@ -726,8 +731,8 @@ function mountDashboard() {
    * 我们连字标都不留 —— 看得见的地方只在指南页、主界面和对话框里。
    */
   const syncCompact = () => {
-    const panel = document.querySelector('[data-rightbar-col]')
-    const inGuide = panel !== null && panel.querySelector('[class*="_guide"]') !== null
+    const panel = document.querySelector('[data-rightbar-col], [data-sidebar-right-panel]')
+    const inGuide = panel !== null && panel.querySelector('[data-sidebar-right-guide], [class*="_guide"]') !== null
     root.dataset.compact = inGuide ? '0' : '1'
   }
 

@@ -1,5 +1,7 @@
 # 致谢与出处
 
+UEG 算力滑块使用 `dsh-550c-boot` 终幕的 Blender 透明动画。原文件为 `preview/assets/wandering-earth.webm`，随皮肤独立打包为 `assets/ueg-finale-earth.webm`。
+
 ## 550C 片头动画与配色原稿 —— Voidpocket
 
 这个插件的视觉不是凭空设计的，和 [`dsh-550c-boot`](https://github.com/yannicksong0106/dsh-550c-boot) 一样，
@@ -28,5 +30,33 @@ GitHub: [@yannicksong0106](https://github.com/yannicksong0106)
 
 ## 许可
 
-本仓库以 [MIT](LICENSE) 发布。原稿的授权状态见 `dsh-550c-boot` 的 `CREDITS.md`；
+原稿的授权状态见 `dsh-550c-boot` 的 `CREDITS.md`；
 如果那里对再分发有额外要求，以那边为准。
+
+## 授权范围与原许可声明
+
+从 0.1.0-beta.11 起，Ziyang Song 的新增原创内容采用 [MITNC-1.0](LICENSE)。此前按 MIT 发布的内容和第三方贡献保留原许可。协议原文来自 [the-shop/mitnc](https://github.com/the-shop/mitnc)。
+
+Starting with 0.1.0-beta.11, new original work by Ziyang Song is licensed under [MITNC-1.0](LICENSE). Previously MIT-licensed work and third-party contributions retain their original terms.
+
+MIT License
+
+Copyright (c) 2026 Ziyang Song
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

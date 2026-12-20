@@ -13,13 +13,15 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
+import { readSkinCss } from '../scripts/sources.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const client = readFileSync(resolve(root, 'src/client.js'), 'utf8')
-const css = readFileSync(resolve(root, 'src/skin.css'), 'utf8')
+const css = readSkinCss(root)
 const palettes = readFileSync(resolve(root, 'src/palettes.js'), 'utf8')
 const crt = readFileSync(resolve(root, 'src/crt.js'), 'utf8')
 const pageContract = readFileSync(resolve(root, 'src/page-contract.js'), 'utf8')
+const settingsRowsSrc = readFileSync(resolve(root, 'src/settings-rows.js'), 'utf8')
 
 const stripComments = (source) =>
   source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1')
@@ -311,6 +313,8 @@ function createSkinSandbox(initialPrefs) {
     crt +
     '\n' +
     pageContract +
+    '\n' +
+    settingsRowsSrc +
     '\n' +
     client +
     '\n;globalThis.__testApi = { PUBLIC_TOKEN_NAMES, SCHEMES, apply: exports.apply };'

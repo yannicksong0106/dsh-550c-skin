@@ -11,7 +11,7 @@
 [![npm total](https://img.shields.io/npm/dt/dsh-550c-skin?style=flat-square&label=%E6%80%BB%E4%B8%8B%E8%BD%BD)](https://www.npmjs.com/package/dsh-550c-skin)
 [![Stars](https://img.shields.io/github/stars/yannicksong0106/dsh-550c-skin?style=flat-square&logo=github&label=Stars)](https://github.com/yannicksong0106/dsh-550c-skin/stargazers)
 [![Forks](https://img.shields.io/github/forks/yannicksong0106/dsh-550c-skin?style=flat-square&label=Forks)](https://github.com/yannicksong0106/dsh-550c-skin/forks)
-[![License](https://img.shields.io/github/license/yannicksong0106/dsh-550c-skin?style=flat-square&label=%E8%AE%B8%E5%8F%AF%E8%AF%81)](LICENSE)
+[![License](https://img.shields.io/badge/license-MITNC--1.0-red?style=flat-square)](LICENSE)
 
 [视觉预览](#-视觉预览) · [UEG 航天皮肤](#-ueg-联合政府航天皮肤) · [经典 550C 配色](#-五套经典-550c-配色) · [右栏仪表](#-屏幕质感与右栏仪表) · [快速安装](#-快速安装) · [设置项](#-设置总览) · [公共契约](#-公共契约与让位协议) · [更新日志](CHANGELOG.md)
 
@@ -70,6 +70,7 @@
       <h3>🌍 动态流浪地球 &amp; 32K 纯粒子 3D 地球</h3>
       <ul>
         <li><b>推力极面动态背景</b>：对话区内置 Blender 渲染流浪地球推力极面动态背景与无框 <code>UEG // COMMAND LINK</code> 实时吞吐指令台</li>
+        <li><b>算力调节</b>　拖动输入框下方的流浪地球，松手后应用。也可点击菱形刻度或用方向键逐档调节。滑块按工具栏剩余宽度伸缩，可用时隐藏模型菜单中的「推理等级」和模型名旁的档位。关闭 UEG 对话台或滑块不可用时，恢复原生入口。顶部光带独立显示吞吐率。</li>
         <li><b>右侧 <code>UEG // OPS DECK</code></b>：实时 WebGL 3D 流浪地球，支持鼠标拖拽自由 3D 旋转，同步展示实时 <code>NEURAL UPLINK</code> 算力波形</li>
         <li><b>写实 / 32K 粒子双形态</b>：一键在写实大气夜灯地球与 <b>32,000 颗纯 GPU 粒子</b>立体点云之间切换</li>
       </ul>
@@ -178,6 +179,7 @@ npm i dsh-550c-skin
 
 | 版本 | 日期 | 要点 |
 | --- | --- | --- |
+| **0.1.0-beta.11** | 2026-12-20 | UEG 增加流浪地球算力滑块，收起重复的推理选项，改进模型档位识别及旧版主题兼容性检查 |
 | **0.1.0-beta.10** | 2026-12-14 | 修复 issue #4（550C 推理档位按模型目录动态解析 `medium`/`xhigh`/`max`，兼容 DSH 0.3.x & 0.2.x 与 Cordis v4），UEG 左右侧栏重构为冷钢重工机能风格并修正 3D 地球推进发动机分布 |
 | 0.1.0-beta.9 | 2026-12-12 | 新增独立 UEG 联合政府航天皮肤：五套深浅配色原地热切、620ms 便携身份工作台、动态流浪地球背景、右侧 WebGL 写实/32K 纯粒子 3D 地球（含浅灰无框光学融合），以及桌面端顶栏与右栏色阶全同步 |
 | 0.1.0-beta.8 | 2026-12-06 | 平等幂等设置页选举、稳定公开 `--dsh-550c-*` token、五套配色 WCAG AA 校准、正文字体解耦、外部皮肤/壁纸让位协议 |
@@ -232,12 +234,14 @@ npm i dsh-550c-skin
 ## 📌 已知限制
 
 - **桌面端更新方式**：桌面端由客户端独占管理 `desktop` profile，检查更新会提示前往 **设置 → 插件** 安装。
-- **Beta 阶段**：当前版本为 `0.1.0-beta.10`，视觉细节仍可能微调；上方「稳定公开 Token」与跨包契约保持向后兼容。
+- **Beta 阶段**仍会微调视觉细节，公开 Token 与跨包契约保持向后兼容。
 
 ---
 
 <div align="center">
 
-MIT © [Ziyang Song](https://github.com/yannicksong0106) · 配色原稿来自 [Voidpocket](https://github.com/Voidpocket) · 详见 [CREDITS.md](CREDITS.md)
+从 0.1.0-beta.11 起，Ziyang Song 的新增原创内容采用 [MITNC-1.0](LICENSE)。此前按 MIT 发布的内容和第三方贡献保留原许可，详见 [CREDITS.md](CREDITS.md)。
+
+© [Ziyang Song](https://github.com/yannicksong0106) · 配色原稿来自 [Voidpocket](https://github.com/Voidpocket) · 详见 [CREDITS.md](CREDITS.md)
 
 </div>

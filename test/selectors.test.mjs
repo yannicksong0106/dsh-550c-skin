@@ -22,10 +22,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { compareSemver, findLatestDshScope, readSkinCss, SKIN_CSS_FILES, UEG_JS_FILES } from '../scripts/sources.mjs'
 
-const scope = join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'profiles', 'node_modules', '@deepseek-ai')
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+
+const foundScope = findLatestDshScope('dsh-client-ui-theme/lib/client.js') ?? findLatestDshScope()
+const scope = foundScope?.dir ?? null
+const installedDshVersion = foundScope?.version ?? null
 
 /**
  * The installed client packages' stylesheets and scripts.
@@ -42,7 +47,7 @@ const scope = join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'profiles', 
  * silently finds nothing. Entries are therefore resolved by following the link.
  */
 function sourceFiles() {
-  if (!existsSync(scope)) return null
+  if (scope === null || !existsSync(scope)) return null
   const files = []
 
   // Each plugin's inlined stylesheet.
@@ -247,26 +252,91 @@ test('the skin never depends on a hashed class name', (t) => {
   // The desktop app ships a different build from the web profile's node_modules
   // (`wq12jW_triggerEffort` versus `_7KE1Ra_triggerEffort`), which is how a
   // stylesheet and a drive that both passed every test did nothing at all there.
+  // DSH ships two CSS-module naming shapes:
+  //   1. Plugin bundles (tsdown): `<6charHash>_<localName>` or `_<6charHash>_<localName>`
+  //      (e.g. `Sixlwa_bubble`, `_7KE1Ra_triggerEffort`)
+  //   2. Frontend dist (Vite):    `_<localName>_<5charHash>_<line>`
+  //      (e.g. `_shiki_7gxqk_93`, `_tabHostBody_123xe_183`)
+  // Extract the actual per-build hash segment from each shape so local names like
+  // `tabHostBody` are never misclassified as build hashes.
   const hashes = new Set()
   for (const name of classNames) {
+    const viteMatch = /^_[A-Za-z][A-Za-z0-9-]*_([a-z0-9]{5})_\d+$/.exec(name)
+    if (viteMatch !== null) {
+      hashes.add(viteMatch[1])
+      continue
+    }
     const bare = name.replace(/^_+/, '')
-    const hash = bare.split('_')[0]
-    if (/^[A-Za-z0-9+-]{4,}$/.test(hash) && /[A-Z0-9]/.test(hash)) hashes.add(hash)
+    const parts = bare.split('_')
+    if (parts.length !== 2) continue
+    const hash = parts[0]
+    if (/^[A-Za-z0-9+-]{5,8}$/.test(hash) && /[A-Z0-9]/.test(hash)) hashes.add(hash)
   }
 
   const offenders = []
-  for (const relative of ['../src/skin.css', '../src/dialog.js']) {
-    const source = readFileSync(new URL(relative, import.meta.url), 'utf8')
+  for (const relative of [...SKIN_CSS_FILES, 'src/dialog.js', 'src/effort.js', ...UEG_JS_FILES]) {
+    const source = readFileSync(resolve(repoRoot, relative), 'utf8')
     // Comments talk ABOUT the hashes — several of them exist to explain this very
     // bug — so they are stripped before the selectors are read.
     const code = source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^\s*\/\/.*$/gm, ' ')
     for (const match of code.matchAll(/\[class[*^$]?=\s*['"]([^'"]+)['"]/g)) {
       const needle = match[1].replace(/^\./, '')
-      const bare = needle.replace(/^_+/, '')
+      const tokens = needle.replace(/^_+/, '').split('_').filter(Boolean)
       for (const hash of hashes) {
-        if (bare.startsWith(hash)) offenders.push(relative + ': ' + needle)
+        if (tokens.includes(hash)) offenders.push(relative + ': ' + needle)
       }
     }
   }
   assert.deepEqual(offenders, [], 'hashed class names in selectors:\n  ' + offenders.join('\n  '))
+})
+
+// These are requirements on the host theme. The skin must still map all
+// supported tokens even when the local install predates their introduction.
+function requiredThemeTokens(version) {
+  if (compareSemver(version, '0.2.0-rc.1') < 0) return []
+  const tokens = ['--dsw-alias-settings-card-fill']
+  if (compareSemver(version, '0.2.2-rc.2') >= 0) {
+    tokens.push('--dsw-alias-border-selected', '--dsw-specific-sidebar-glass-fill')
+  }
+  return tokens
+}
+
+test('DSH theme requirements follow the 0.2.2-rc.2 token boundary', () => {
+  assert.deepEqual(requiredThemeTokens('0.1.5-rc.2'), [])
+  for (const version of ['0.2.0-rc.1', '0.2.0-rc.2', '0.2.1', '0.2.2-rc.1']) {
+    assert.deepEqual(requiredThemeTokens(version), ['--dsw-alias-settings-card-fill'], version)
+  }
+  for (const version of ['0.2.2-rc.2', '0.2.2-rc.10', '0.2.2', '0.3.0-rc.3', '1.0.0']) {
+    assert.deepEqual(requiredThemeTokens(version), [
+      '--dsw-alias-settings-card-fill', '--dsw-alias-border-selected', '--dsw-specific-sidebar-glass-fill',
+    ], version)
+  }
+})
+
+test('modern DSH 0.2.x / 0.3.x tokens and retired selectors stay clean', () => {
+  const palettesSrc = readFileSync(resolve(repoRoot, 'src/palettes.js'), 'utf8')
+  const css = readSkinCss(repoRoot)
+  // _panelActive disappeared after DSH 0.1.5 and must never creep back into ueg.css.
+  assert.equal(css.includes('_panelActive'), false, 'retired 0.1.5 selector _panelActive must stay removed')
+  // Check all palette mappings independently of the installed version.
+  for (const token of [
+    '--dsw-alias-bg-elevated',
+    '--dsw-alias-bg-presentation-stage',
+    '--dsw-alias-settings-card-fill',
+    '--dsw-alias-border-selected',
+    '--dsw-alias-appearance-selected-border',
+    '--dsw-alias-appearance-selected-fill',
+    '--dsw-specific-sidebar-glass-fill',
+    '--dsw-alias-file-diff-added-bg',
+    '--dsw-alias-hovercard-bg',
+  ]) {
+    assert.ok(palettesSrc.includes(`'${token}'`), `palettes.js must map DSH 0.2/0.3 token ${token}`)
+  }
+  const required = requiredThemeTokens(installedDshVersion)
+  if (required.length && files !== null) {
+    const corpus = files.map((f) => readFileSync(f, 'utf8')).join('\n')
+    for (const token of required) {
+      assert.ok(corpus.includes(token), `expected DSH ${installedDshVersion} to reference ${token}`)
+    }
+  }
 })

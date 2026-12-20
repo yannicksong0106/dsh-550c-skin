@@ -29,6 +29,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Script } from 'node:vm'
+import { readSkinCss, UEG_JS_FILES } from './sources.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..')
@@ -42,20 +43,21 @@ if (typeof version !== 'string' || version === '') throw new Error('build: packa
 /** A JS string literal that can never terminate the surrounding <script> block. */
 const literal = (text) => JSON.stringify(text).replace(/</g, '\\u003c')
 
-const css = read('src/skin.css')
+const css = readSkinCss(root)
 
 const parts = [
   read('src/palettes.js').trimEnd(),
-  `/** src/skin.css, inlined: the style half of the skin. */\nconst SKIN_CSS = ${literal(css)};`,
+  `/** src/css/*, inlined: the style half of the skin. */\nconst SKIN_CSS = ${literal(css)};`,
   read('src/crt.js').trimEnd(),
   read('src/panel.js').trimEnd(),
   read('src/effort.js').trimEnd(),
-  read('src/ueg.js').trimEnd(),
+  ...UEG_JS_FILES.map((file) => read(file).trimEnd()),
   read('src/dash.js').trimEnd(),
   read('src/dialog.js').trimEnd(),
-  // 页面契约（页壳 / tabs / 子 slot / 选举协议）必须排在 client.js 之前：
-  // client.js 在函数里引用 PANEL_TABS / PANEL_SLOTS / Panel550c / dsh550cClaimPage。
+  // 页面契约（页壳 / tabs / 子 slot / 选举协议）与设置页行组件排在 client.js 之前：
+  // client.js 在函数里引用 PANEL_TABS / PANEL_SLOTS / Panel550c / dsh550cClaimPage 与各 Row 组件。
   read('src/page-contract.js').trimEnd(),
+  read('src/settings-rows.js').trimEnd(),
   read('src/client.js').trimEnd(),
 ]
 
